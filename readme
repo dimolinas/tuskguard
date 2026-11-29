@@ -1,0 +1,40 @@
+# agent
+
+## 1. Emulator
+
+```sh
+docker build -t aws-emulator .
+mkdir -p ~/.aws/emulator
+
+PORT=9297
+RANGE=$((PORT+1))-$((PORT+20))
+docker run --rm --memory=2g --memory-swap=2g \
+  -p 127.0.0.1:$PORT:$PORT -p 127.0.0.1:$RANGE:$RANGE \
+  -e EMULATOR_LISTENER_PORT_RANGE=$RANGE \
+  -e HOME="$HOME" -v "$HOME/.aws/emulator:$HOME/.aws/emulator" \
+  aws-emulator -p $PORT --telemetry off
+```
+
+Notes:
+- State lives in memory: Ctrl+C wipes all resources.
+- `~/.aws/emulator` holds the credentials + cert your SDK reads.
+- `RANGE` = ports for resource endpoints (DBs, WebSockets). Need ≥1 per live resource. Endpoint on `0.0.0.0` → use `127.0.0.1`.
+- Exit code 137 = hit the 2 GB memory limit.
+- Dockerfile uses the `aarch64` (Apple silicon) package; use `x86_64` on Intel.
+
+## 2. Terraform (new terminal)
+
+```sh
+cd src/terraform
+rm -f terraform.tfstate*
+terraform init
+terraform apply
+```
+
+## 3. Python utils
+
+```sh
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python src/utils/list_instances.py
+```
