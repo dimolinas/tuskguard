@@ -285,6 +285,9 @@ def cmd_watch(settings: Settings, *, once: bool, interval: int, quiet: bool, age
         except HistoryUnavailable as e:
             print(f"scan history unavailable: {e}", file=sys.stderr)
             return 1
+        except Exception as e:  # emulator down, AWS unreachable...: one line for cron, not a traceback
+            print(f"scan failed: {type(e).__name__}: {e}", file=sys.stderr)
+            return 1
     print(f"watching every {interval} s (Ctrl+C to stop)")
     try:
         while True:

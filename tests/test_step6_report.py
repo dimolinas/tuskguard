@@ -225,3 +225,14 @@ def test_audit_records_history_and_writes_markdown(monkeypatch, tmp_path, capsys
     md = (tmp_path / "audit.md").read_text()
     assert "explained by llm" in md and "- Mode: agent (" in md
     assert len(JsonFileHistory(tmp_path / "reports" / "scan_history.json")._load()) == 2
+
+
+def test_watch_once_reports_an_unreachable_inventory_in_one_line(watched, monkeypatch, capsys):
+    cli, _ = watched
+
+    def down(settings):
+        raise RuntimeError("No emulator credentials. Is the AWS Emulator running?")
+    monkeypatch.setattr(cli, "build_inventory", down)
+    assert cli.main(["watch", "--once"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("scan failed: RuntimeError: No emulator credentials") and "Traceback" not in err
