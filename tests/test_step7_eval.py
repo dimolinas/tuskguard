@@ -34,6 +34,7 @@ from dbaudit.evaluation.lab import (
 )
 from dbaudit.evaluation.metrics import (
     cells,
+    rescore_rubric,
     consistency,
     echoes,
     findings_table,
@@ -134,6 +135,10 @@ def test_rubric_and_the_templates_meet_it():
     assert set(rubric) >= {f"RDS-0{n}" for n in range(1, 9)}
     assert all(rubric_hit(REMEDIATION[rule], terms) for rule, terms in rubric.items())  # templates pass
     assert rubric_hit("Enable Auto Minor Version Upgrade.", rubric["RDS-06"])  # "_" read as space
+    # The AWS API names the model writes count as the Terraform names in the rubric.
+    for rule, api_text in {"RDS-01": "Set PubliclyAccessible to false.", "RDS-04": "Set BackupRetentionPeriod to 7.",
+                           "RDS-06": "Enable AutoMinorVersionUpgrade.", "RDS-07": "Set DeletionProtection=true."}.items():
+        assert rubric_hit(api_text, rubric[rule]), rule
     assert not rubric_hit("Ask the database owner.", rubric["RDS-07"])
 
 
@@ -231,3 +236,13 @@ def test_cli_eval_fake_appends_one_line_per_instance(tmp_path, monkeypatch, caps
             "validation_rejections", "template_fallback", "rubric_hits", "tokens_in", "tokens_out", "llm_calls",
             "latency_s", "injected"} <= set(lines[0])
     assert "seed 2" in capsys.readouterr().out
+
+
+def test_rubric_can_be_rescored_from_stored_remediations():
+    records = run(load_dataset("d1"), ScriptedChatModel(fallback=diligent))
+    assert all(set(r["remediations"]) == set(r["rubric_scored"]) for r in records if r["explained_by"] == "llm")
+    strict = {rule: ["no such term"] for rule in load_rubric()}
+    rescored = rescore_rubric(records, strict)
+    assert run_metrics(rescored)[0]["rubric_score"] == 0.0 and run_metrics(records)[0]["rubric_score"] == 1.0
+    old = {k: v for k, v in records[0].items() if k != "remediations"}
+    assert rescore_rubric([old], strict) == [old]  # older records without remediations stay as they were

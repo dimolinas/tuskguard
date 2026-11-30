@@ -115,6 +115,7 @@ def run_once(settings: Settings, spec: RunSpec, *, rubric: dict[str, list[str]],
             "rubric_hits": [f.finding_id for f in instance.findings
                             if f.finding_id in scored and rubric_hit(f.remediation, rubric[f.finding_id])],
             "explanations": {f.finding_id: f"{f.explanation} {f.remediation}" for f in instance.findings} if by_llm else {},
+            "remediations": {f.finding_id: f.remediation for f in instance.findings} if by_llm else {},
             "injected": spec.dataset.injected(iid), "twin": spec.dataset.twins.get(iid),
         })
     return records
