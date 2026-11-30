@@ -1,8 +1,8 @@
-<h1 align="center">dbaudit</h1>
+<h1 align="center">TuskGuard</h1>
 
 <p align="center">
   An LLM agent that audits PostgreSQL on Amazon RDS — locally, offline, with findings decided by code.<br>
-  <sub>Python 3.12 · LangGraph · Ollama · Terraform · AWS Emulator</sub>
+  <sub>Python 3.12 · LangGraph · Ollama · Terraform · AWS Emulator · package and CLI: <code>dbaudit</code></sub>
 </p>
 
 ---

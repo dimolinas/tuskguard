@@ -18,7 +18,7 @@ The owner (Dan) is a data engineer learning Terraform and agent design. He prefe
 ```
 agent/                      repo root
 ├── dockerfile              AWS Emulator image (official Dockerfile from AWS docs)
-├── readme
+├── README.md               TuskGuard (repo: github.com/dimolinas/tuskguard); the package and CLI stay `dbaudit`
 ├── pyproject.toml          src layout; `pip install -e ".[dev]"` (add `,notebook` for Jupyter)
 ├── .gitignore
 ├── src/
