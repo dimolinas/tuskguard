@@ -188,6 +188,9 @@ python -m ipykernel install --user --name dbaudit --display-name "dbaudit (.venv
 ```
 
 `01_llm_hello` model hello world · `02_agent_graph` the graph, offline by default · `03_evaluation` paper tables
+
+Pick the **dbaudit (.venv)** kernel and run from the top (*Restart & Run All*): the first cells
+define the flags and imports the others use.
 </details>
 
 <details>
@@ -214,6 +217,27 @@ eval/          datasets D1–D4
 notebooks/     experiments and figures
 tests/         pytest suite
 ```
+
+## References
+
+**Models**
+- gpt-oss-20b — [model card (Hugging Face)](https://huggingface.co/openai/gpt-oss-20b) · [paper](https://arxiv.org/abs/2508.10925) · [announcement](https://openai.com/index/introducing-gpt-oss/) · [Ollama](https://ollama.com/library/gpt-oss)
+- Qwen3-8B — [model card (Hugging Face)](https://huggingface.co/Qwen/Qwen3-8B) · [technical report](https://arxiv.org/abs/2505.09388) · [Ollama](https://ollama.com/library/qwen3)
+
+**Agent and runtime**
+- [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) · [ChatOllama (LangChain)](https://docs.langchain.com/oss/python/integrations/chat/ollama)
+- [Ollama API](https://docs.ollama.com/api) · [Ollama structured outputs](https://ollama.com/blog/structured-outputs)
+
+**Vulnerability data**
+- [OSV.dev API](https://google.github.io/osv.dev/api/) · [OSV schema](https://ossf.github.io/osv-schema/) · [Bitnami vulndb](https://github.com/bitnami/vulndb)
+- [PostgreSQL security information](https://www.postgresql.org/support/security/)
+
+**AWS, RDS and Terraform**
+- [Security Hub controls for RDS](https://docs.aws.amazon.com/securityhub/latest/userguide/rds-controls.html) · [SSL/TLS with RDS for PostgreSQL](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html)
+- [Terraform `aws_db_instance`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/db_instance)
+
+**LLM security**
+- [OWASP LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) — the attack dataset D3 tests
 
 ## Notes
 
