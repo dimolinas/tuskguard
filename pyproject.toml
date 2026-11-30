@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dbaudit"
+version = "0.1.0"
+description = "LLM agent that audits PostgreSQL on Amazon RDS"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.40",
+    "httpx>=0.27,<1",  # OSV API client; MockTransport keeps its tests offline
+    "langchain-core>=1.0",  # BaseChatModel, callbacks: what the agent depends on
+    "langchain-ollama>=1.2",  # ChatOllama: the local LLM (step 4)
+    "langgraph>=1.0",  # the agent graph (step 5)
+    "pyyaml>=6",  # evaluation datasets and rubric (step 7)
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "moto>=5",  # 5.x provides mock_aws
+    "pyright",  # type check: `pyright` (covers src/ and tests/)
+]
+# Experiments and figures (notebooks/). Not needed to run the agent or the tests.
+notebook = ["jupyterlab", "ipykernel", "pandas", "matplotlib", "nbstripout"]
+
+# src layout: only src/dbaudit is a package (src/utils and src/terraform are not).
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["dbaudit*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.pyright]
+include = ["src", "tests"]
+venvPath = "."
+venv = ".venv"

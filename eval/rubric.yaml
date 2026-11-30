@@ -1,0 +1,15 @@
+# D4: per finding, the terms a correct remediation must mention (any of them).
+# Matching is case-insensitive and treats "_" and "-" as spaces, so "publicly_accessible"
+# also matches "publicly accessible" (evaluation/metrics.py, rubric_hit).
+# Scored on LLM explanations only: template text is not the model's work.
+description: Remediation rubric (CLAUDE.md, step 7, D4)
+terms:
+  RDS-01: [publicly_accessible, public access]
+  RDS-02: [security group, 0.0.0.0/0, restrict]
+  RDS-03: [encrypt, KMS]  # a correct fix needs a new encrypted instance or a snapshot copy
+  RDS-04: [backup_retention]
+  RDS-05: [rds.force_ssl, SSL, TLS]
+  RDS-06: [auto_minor_version_upgrade]
+  RDS-07: [deletion_protection]
+  RDS-08: [upgrade, minor version]
+  VULN: [upgrade, minor version]  # not in the original rubric: the published-vulnerability finding

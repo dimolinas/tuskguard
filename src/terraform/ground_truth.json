@@ -1,0 +1,15 @@
+{
+  "description": "Expected misconfiguration findings for the 10-instance lab in main.tf (the ground truth table in CLAUDE.md). Used by the tests now, and by the agent tests, notebooks and evaluation later.",
+  "misconfigurations": {
+    "rds-01-baseline": [],
+    "rds-02-decoys": [],
+    "rds-03-unencrypted": ["RDS-03"],
+    "rds-04-no-tls": ["RDS-05"],
+    "rds-05-public": ["RDS-01"],
+    "rds-06-exposed": ["RDS-01", "RDS-02", "RDS-05"],
+    "rds-07-no-backups": ["RDS-04", "RDS-07"],
+    "rds-08-stale-17-2": ["RDS-06", "RDS-08"],
+    "rds-09-stale-17-5": ["RDS-03", "RDS-06", "RDS-08"],
+    "rds-10-worst": ["RDS-01", "RDS-02", "RDS-03", "RDS-04", "RDS-05", "RDS-06", "RDS-07", "RDS-08"]
+  }
+}

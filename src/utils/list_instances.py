@@ -21,9 +21,9 @@ def clients(port: int, endpoint: str | None):
     section = next((s for s in cfg.sections() if "aws_access_key_id" in cfg[s]), None)
     if section is None:
         raise SystemExit(f"No credentials in {folder}. Is the emulator running?")
-    session = boto3.session.Session(aws_access_key_id=cfg[section]["aws_access_key_id"],
-                                    aws_secret_access_key=cfg[section]["aws_secret_access_key"],
-                                    region_name="us-east-1")
+    session = boto3.Session(aws_access_key_id=cfg[section]["aws_access_key_id"],
+                            aws_secret_access_key=cfg[section]["aws_secret_access_key"],
+                            region_name="us-east-1")
     ca = folder / "ca.pem"
     opts = {"endpoint_url": endpoint or f"https://127.0.0.1:{port}",
             "verify": str(ca) if ca.exists() and not endpoint else False}

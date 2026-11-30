@@ -80,6 +80,13 @@ locals {
   }
 }
 
+# ------------------------------------------------------------------ which instances
+# The lab above, unless an evaluation dataset passes its own instances (var.instances).
+locals {
+  lab_instances = { for name, i in local.instances : name => merge(i, { tags = tomap({}) }) }
+  selected      = var.instances == null ? local.lab_instances : var.instances
+}
+
 # ------------------------------------------------------------------ network
 resource "aws_vpc" "lab" {
   cidr_block = "10.60.0.0/16"
@@ -188,7 +195,7 @@ locals {
 
 # ------------------------------------------------------------------ the ten instances
 resource "aws_db_instance" "lab" {
-  for_each = local.instances
+  for_each = local.selected
 
   identifier             = each.key
   engine                 = "postgres"
@@ -209,5 +216,5 @@ resource "aws_db_instance" "lab" {
 
   skip_final_snapshot = true
   apply_immediately   = true
-  tags                = { scenario = each.key }
+  tags                = merge({ scenario = each.key }, each.value.tags) # e.g. lab = pg-audit-d2, note = ...
 }

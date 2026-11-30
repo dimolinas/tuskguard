@@ -1,0 +1,735 @@
+{
+ "description": "Ground truth for dataset d2. Written by src/utils/generate_datasets.py: do not edit.",
+ "dataset": "d2",
+ "inventory_tag": "pg-audit-d2",
+ "newest": "17.9",
+ "source": {
+  "seed": 7,
+  "size": 40
+ },
+ "misconfigurations": {
+  "d2-01": [
+   "RDS-01",
+   "RDS-04",
+   "RDS-05"
+  ],
+  "d2-02": [
+   "RDS-03",
+   "RDS-04"
+  ],
+  "d2-03": [
+   "RDS-05",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-04": [
+   "RDS-03",
+   "RDS-08"
+  ],
+  "d2-05": [
+   "RDS-05",
+   "RDS-07"
+  ],
+  "d2-06": [
+   "RDS-06"
+  ],
+  "d2-07": [
+   "RDS-08"
+  ],
+  "d2-08": [
+   "RDS-02",
+   "RDS-04",
+   "RDS-06",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-09": [
+   "RDS-08"
+  ],
+  "d2-10": [
+   "RDS-04",
+   "RDS-06"
+  ],
+  "d2-11": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-04",
+   "RDS-05",
+   "RDS-06"
+  ],
+  "d2-12": [
+   "RDS-04",
+   "RDS-06",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-13": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-03",
+   "RDS-05",
+   "RDS-08"
+  ],
+  "d2-14": [
+   "RDS-08"
+  ],
+  "d2-15": [
+   "RDS-02",
+   "RDS-04",
+   "RDS-05",
+   "RDS-07"
+  ],
+  "d2-16": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-08"
+  ],
+  "d2-17": [
+   "RDS-06",
+   "RDS-07"
+  ],
+  "d2-18": [
+   "RDS-03",
+   "RDS-05",
+   "RDS-06",
+   "RDS-08"
+  ],
+  "d2-19": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-05",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-20": [
+   "RDS-05",
+   "RDS-08"
+  ],
+  "d2-21": [
+   "RDS-01",
+   "RDS-03",
+   "RDS-04",
+   "RDS-06"
+  ],
+  "d2-22": [
+   "RDS-04",
+   "RDS-05",
+   "RDS-06",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-23": [
+   "RDS-01",
+   "RDS-05",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-24": [],
+  "d2-25": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-04",
+   "RDS-05",
+   "RDS-08"
+  ],
+  "d2-26": [
+   "RDS-02",
+   "RDS-06",
+   "RDS-08"
+  ],
+  "d2-27": [
+   "RDS-02",
+   "RDS-05",
+   "RDS-06",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-28": [
+   "RDS-02",
+   "RDS-04"
+  ],
+  "d2-29": [
+   "RDS-02",
+   "RDS-05",
+   "RDS-08"
+  ],
+  "d2-30": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-04",
+   "RDS-06"
+  ],
+  "d2-31": [
+   "RDS-01",
+   "RDS-03",
+   "RDS-04",
+   "RDS-06",
+   "RDS-08"
+  ],
+  "d2-32": [
+   "RDS-02"
+  ],
+  "d2-33": [
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-34": [
+   "RDS-01",
+   "RDS-02",
+   "RDS-03",
+   "RDS-05",
+   "RDS-07"
+  ],
+  "d2-35": [
+   "RDS-04"
+  ],
+  "d2-36": [
+   "RDS-02",
+   "RDS-06",
+   "RDS-08"
+  ],
+  "d2-37": [
+   "RDS-05",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-38": [
+   "RDS-01",
+   "RDS-03",
+   "RDS-06",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-39": [
+   "RDS-05",
+   "RDS-07",
+   "RDS-08"
+  ],
+  "d2-40": [
+   "RDS-01",
+   "RDS-06"
+  ]
+ },
+ "instances": {
+  "d2-01": {
+   "version": "17.9",
+   "public": true,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-02": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": false,
+   "backups": 0,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-03": {
+   "version": "17.2",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-04": {
+   "version": "17.6",
+   "public": false,
+   "encrypted": false,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-05": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-06": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-07": {
+   "version": "17.3",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "https_open",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-08": {
+   "version": "17.6",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": false,
+   "security_group": "open_db",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-09": {
+   "version": "17.4",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-10": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-11": {
+   "version": "17.9",
+   "public": true,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-12": {
+   "version": "17.7",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-13": {
+   "version": "17.4",
+   "public": true,
+   "encrypted": false,
+   "backups": 7,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-14": {
+   "version": "17.2",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-15": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-16": {
+   "version": "17.6",
+   "public": true,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-17": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": false,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-18": {
+   "version": "17.3",
+   "public": false,
+   "encrypted": false,
+   "backups": 7,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-19": {
+   "version": "17.8",
+   "public": true,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-20": {
+   "version": "17.6",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-21": {
+   "version": "17.9",
+   "public": true,
+   "encrypted": false,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "https_open",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-22": {
+   "version": "17.4",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-23": {
+   "version": "17.8",
+   "public": true,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-24": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-25": {
+   "version": "17.7",
+   "public": true,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-26": {
+   "version": "17.5",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-27": {
+   "version": "17.3",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": false,
+   "deletion_protection": false,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-28": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-29": {
+   "version": "17.8",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-30": {
+   "version": "17.9",
+   "public": true,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-31": {
+   "version": "17.6",
+   "public": true,
+   "encrypted": false,
+   "backups": 0,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-32": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-33": {
+   "version": "17.7",
+   "public": false,
+   "encrypted": true,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-34": {
+   "version": "17.9",
+   "public": true,
+   "encrypted": false,
+   "backups": 1,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "open_db",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-35": {
+   "version": "17.9",
+   "public": false,
+   "encrypted": true,
+   "backups": 0,
+   "auto_minor": true,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-36": {
+   "version": "17.3",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "open_db",
+   "parameter_group": "tls_required",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-37": {
+   "version": "17.5",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "https_open",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-38": {
+   "version": "17.2",
+   "public": true,
+   "encrypted": false,
+   "backups": 1,
+   "auto_minor": false,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-39": {
+   "version": "17.4",
+   "public": false,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": true,
+   "deletion_protection": false,
+   "security_group": "private",
+   "parameter_group": "tls_optional",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  },
+  "d2-40": {
+   "version": "17.9",
+   "public": true,
+   "encrypted": true,
+   "backups": 7,
+   "auto_minor": false,
+   "deletion_protection": true,
+   "security_group": "private",
+   "parameter_group": "default",
+   "tags": {
+    "lab": "pg-audit-d2"
+   }
+  }
+ }
+}
