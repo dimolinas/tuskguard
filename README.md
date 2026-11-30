@@ -21,6 +21,62 @@ flowchart LR
 The LLM picks which checks to run and writes the explanations. It never adds, drops or changes a
 finding: every answer is validated against the scanners' results, and the scans it skips run anyway.
 
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph clients["Clients"]
+    direction LR
+    cli["CLI · dbaudit"]
+    nb["Notebooks"]
+    ev["Evaluation runner"]
+  end
+
+  root["container.py · composition root<br/>the only place that picks concrete adapters"]
+
+  subgraph agent["agent/ · LangGraph"]
+    flow["inventory → plan ⇄ tools → ensure_coverage<br/>→ prioritize → explain ⇄ validate → report"]
+  end
+
+  subgraph services["services/"]
+    direction LR
+    vs["VulnerabilityScanner"]
+    ms["MisconfigurationScanner"]
+  end
+
+  subgraph domain["domain/ · pure, no I/O"]
+    direction LR
+    core["models · rules RDS-01…08<br/>matching · findings · history"]
+    ports["ports · Protocols"]
+  end
+
+  subgraph adapters["adapters/"]
+    direction LR
+    rds["RDS inventory<br/>engine catalog"]
+    osv["OSV API · vulndb<br/>TTL cache"]
+    llm["ChatOllama<br/>LlmGuard"]
+    hist["JSON scan history"]
+  end
+
+  subgraph outside["Outside the package"]
+    direction LR
+    emu[("AWS Emulator<br/>Docker · Terraform")]
+    feed[("OSV.dev · vulndb")]
+    oll[("Ollama<br/>gpt-oss · qwen3")]
+    fs[("reports/")]
+  end
+
+  clients --> root --> agent --> services --> domain
+  adapters -. implement .-> ports
+  rds --> emu
+  osv --> feed
+  llm --> oll
+  hist --> fs
+```
+
+Dependencies point inward: the domain knows no AWS, HTTP or LLM library, and `container.py` wires
+the adapters in. Swapping the emulator for real AWS, or one model for another, is a setting.
+
 ## Quick start
 
 > macOS on Apple silicon, 24 GB RAM · Docker Desktop · Terraform ≥ 1.6 · Python 3.12 · Ollama
