@@ -70,6 +70,7 @@ class OllamaStatus:
     version: str
     models: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> digest, size, parameter_size...
     loaded: tuple[str, ...] = ()
+    memory: dict[str, int] = field(default_factory=dict)  # loaded model -> bytes in memory
 
 
 def _http(base_url: str, client: httpx.Client | None) -> httpx.Client:
@@ -87,8 +88,9 @@ def ollama_status(base_url: str, *, client: httpx.Client | None = None) -> Ollam
         models[m["name"]] = {"digest": m.get("digest"), "size": m.get("size"),
                              "parameter_size": details.get("parameter_size"),
                              "quantization": details.get("quantization_level")}
-    loaded = tuple(m["name"] for m in http.get("/api/ps").raise_for_status().json().get("models", []))
-    return OllamaStatus(version, models, loaded)
+    running = http.get("/api/ps").raise_for_status().json().get("models", [])
+    return OllamaStatus(version, models, tuple(m["name"] for m in running),
+                        {m["name"]: int(m.get("size") or 0) for m in running})
 
 
 def unload(base_url: str, model: str, *, client: httpx.Client | None = None) -> None:

@@ -15,6 +15,8 @@
     python -m dbaudit eval  --dataset d1 [--model qwen3:8b] [--runs 5] [--no-coverage] [--temperature 0.7]
                             [--source static|emulator] [--feed local|osv-api] [--fake] [--out results/eval_runs.jsonl]
                                                                evaluation runs (CLAUDE.md, step 7)
+    python -m dbaudit bench --model qwen3:8b [--reasoning false] [--runs 5] [--out results/inference.jsonl]
+                                                               inference cost per call (Table A)
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
-from dbaudit.config import Settings, _tags
+from dbaudit.config import Settings, _reasoning, _tags
 from dbaudit.agent.history import BASELINE, baseline_state, record_scan
 from dbaudit.agent.render import render_markdown
 from dbaudit.agent.schemas import Report
@@ -328,11 +330,11 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
             print("warning: no --temperature or LLM_TEMPERATURE: the model's default applies", file=sys.stderr)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    print(f"{model} on {dataset.name} ({len(dataset.specs)} instances, {args.source}), coverage "
+    print(f"{model} (reasoning {settings.llm_reasoning!r}) on {dataset.name} ({len(dataset.specs)} instances, {args.source}), coverage "
           f"{'on' if not args.no_coverage else 'off'}, {args.runs} runs -> {out}")
     for seed in range(1, args.runs + 1):
         llm = ScriptedChatModel(fallback=diligent) if args.fake else None
-        spec = RunSpec(dataset, model, seed, not args.no_coverage, temperature, args.source)
+        spec = RunSpec(dataset, model, seed, not args.no_coverage, temperature, args.source, settings.llm_reasoning)
         records = run_once(settings, spec, rubric=rubric, meta=meta, llm=llm)
         with out.open("a", encoding="utf-8") as f:
             for record in records:
@@ -342,6 +344,27 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
         print(f"  seed {seed}: recall {fmt(m['findings_recall'])}, tool recall {fmt(m['tool_recall'])}, "
               f"skipped {m['skipped_by_llm']}, rejections {m['validation_rejections']}, "
               f"rubric {fmt(m['rubric_score'])}, {m['llm_calls']} calls, {m['latency_s']:.1f} s")
+    return 0
+
+
+def cmd_bench(settings: Settings, runs: int, out_path: str) -> int:
+    """Inference benchmark of one model: cold load, prefill and decode speed on the agent's prompts."""
+    from dbaudit.evaluation.inference import run_benchmark, summarize_inference
+
+    print(f"{settings.llm_model} (reasoning {settings.llm_reasoning!r}): unloading models, {runs} runs of each task")
+    samples = run_benchmark(settings, runs=runs)
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("a", encoding="utf-8") as f:
+        for s in samples:
+            f.write(json.dumps(s.record(), default=str) + "\n")
+    fmt = lambda v, d=1: "-" if v is None else f"{v:.{d}f}"  # noqa: E731
+    rows = summarize_inference([s.record() for s in samples])
+    _table(["task", "calls", "prefill tok/s", "decode tok/s", "output tok", "thinking chars", "latency s"],
+           [[r["task"], str(r["calls"]), fmt(r["prefill_tps"], 0), fmt(r["decode_tps"]), fmt(r["output_tokens"], 0),
+             fmt(r["thinking_chars"], 0), f"{fmt(r['total_s'])} ± {fmt(r['total_s_sd'])}"] for r in rows])
+    if rows:
+        print(f"\ncold load {fmt(rows[0]['cold_load_s'])} s, {fmt(rows[0]['memory_gb'])} GB in memory -> {out}")
     return 0
 
 
@@ -379,6 +402,8 @@ def main(argv: list[str] | None = None) -> int:
     aud = sub.add_parser("audit", help="the LangGraph agent on the local model")
     aud.add_argument("--tag", help="key=value[,key=value]: only instances with these tags")
     aud.add_argument("--model", help="Ollama model (default: LLM_MODEL), e.g. qwen3:8b")
+    aud.add_argument("--reasoning", type=_reasoning, metavar="LEVEL",
+                        help="low | medium | high (gpt-oss), true | false (qwen3); default: LLM_REASONING")
     aud.add_argument("--no-coverage", action="store_true", help="do not run the scans the LLM skips (ablation)")
     aud.add_argument("--json", dest="json_path", metavar="PATH", help="also write the report as JSON")
     aud.add_argument("--markdown", dest="markdown_path", metavar="PATH", help="also write the report as Markdown")
@@ -396,12 +421,19 @@ def main(argv: list[str] | None = None) -> int:
     evl.add_argument("--runs", type=int, default=5, help="runs, with seeds 1..N (default 5)")
     evl.add_argument("--no-coverage", action="store_true", help="ablation: ensure_coverage only records")
     evl.add_argument("--temperature", type=float, help="default: LLM_TEMPERATURE")
+    evl.add_argument("--reasoning", type=_reasoning, metavar="LEVEL",
+                        help="low | medium | high (gpt-oss), true | false (qwen3); default: LLM_REASONING")
     evl.add_argument("--source", choices=["static", "emulator"], default="static",
                      help="instances from the dataset files (default) or from the emulator")
     evl.add_argument("--feed", choices=["local", "osv-api"], default="local",
                      help="vulnerability feed (default: the vulndb clone, at the commit D1 froze)")
     evl.add_argument("--fake", action="store_true", help="scripted model instead of Ollama: checks the pipeline")
     evl.add_argument("--out", default="results/eval_runs.jsonl")
+    ben = sub.add_parser("bench", help="inference benchmark of one model on the agent's prompts")
+    ben.add_argument("--model", help="Ollama model (default: LLM_MODEL)")
+    ben.add_argument("--reasoning", type=_reasoning, metavar="LEVEL", help="as for eval; default: LLM_REASONING")
+    ben.add_argument("--runs", type=int, default=5)
+    ben.add_argument("--out", default="results/inference.jsonl")
     args = p.parse_args(argv)
 
     settings = Settings.from_env()
@@ -411,6 +443,8 @@ def main(argv: list[str] | None = None) -> int:
         settings = replace(settings, vuln_source=args.source)
     if getattr(args, "model", None):
         settings = replace(settings, llm_model=args.model)
+    if getattr(args, "reasoning", None) is not None:
+        settings = replace(settings, llm_reasoning=args.reasoning)
     if getattr(args, "no_coverage", False):
         settings = replace(settings, agent_ensure_coverage=False)
     if args.command == "list":
@@ -427,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_watch(settings, once=args.once, interval=args.interval, quiet=args.quiet, agent=args.agent)
     if args.command == "eval":
         return cmd_eval(settings, args)
+    if args.command == "bench":
+        return cmd_bench(settings, args.runs, args.out)
     return 1
 
 

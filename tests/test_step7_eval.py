@@ -210,12 +210,12 @@ def test_ollama_status_and_unload():
             "/api/version": {"version": "0.13.0"},
             "/api/tags": {"models": [{"name": "gpt-oss:20b", "digest": "f38a", "size": 13793441566,
                                       "details": {"parameter_size": "20.9B", "quantization_level": "MXFP4"}}]},
-            "/api/ps": {"models": [{"name": "qwen3:8b"}]},
+            "/api/ps": {"models": [{"name": "qwen3:8b", "size": 6000000000}]},
         }.get(request.url.path, {}))
 
     client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1:11434")
     status = ollama_status("http://127.0.0.1:11434", client=client)
-    assert (status.version, status.loaded) == ("0.13.0", ("qwen3:8b",))
+    assert (status.version, status.loaded, status.memory) == ("0.13.0", ("qwen3:8b",), {"qwen3:8b": 6000000000})
     assert status.models["gpt-oss:20b"] == {"digest": "f38a", "size": 13793441566, "parameter_size": "20.9B",
                                             "quantization": "MXFP4"}
     unload("http://127.0.0.1:11434", "qwen3:8b", client=client)
@@ -246,3 +246,39 @@ def test_rubric_can_be_rescored_from_stored_remediations():
     assert run_metrics(rescored)[0]["rubric_score"] == 0.0 and run_metrics(records)[0]["rubric_score"] == 1.0
     old = {k: v for k, v in records[0].items() if k != "remediations"}
     assert rescore_rubric([old], strict) == [old]  # older records without remediations stay as they were
+
+
+# --- reasoning mode and the inference benchmark ---------------------------------------------
+
+def test_reasoning_is_recorded_and_separates_groups():
+    d3 = load_dataset("d3")
+    on = run_once(Settings(llm_reasoning="low"), RunSpec(d3, "fake", 1, True, None), rubric=load_rubric(),
+                  llm=ScriptedChatModel(fallback=diligent), vulnerability_scanner=VulnerabilityScanner(NoFeed()))
+    off = run_once(Settings(), RunSpec(d3, "fake", 1, True, None, reasoning=False), rubric=load_rubric(),
+                   llm=ScriptedChatModel(fallback=diligent), vulnerability_scanner=VulnerabilityScanner(NoFeed()))
+    assert {r["reasoning"] for r in on} == {"low"} and {r["reasoning"] for r in off} == {False}
+    assert len(summarize(run_metrics(on + off), ["findings_recall"])) == 2  # one row per reasoning mode
+
+
+def test_inference_samples_from_ollama_metadata():
+    from dbaudit.evaluation.inference import sample_from_metadata, summarize_inference
+    meta = {"load_duration": 16_900_000_000, "prompt_eval_count": 1200, "prompt_eval_duration": 600_000_000,
+            "eval_count": 300, "eval_duration": 5_000_000_000, "total_duration": 22_600_000_000}
+    cold = sample_from_metadata(meta, model="m", reasoning="low", task="plan", run=1, cold=True, wall_s=22.7,
+                                memory_gb=12.8)
+    assert (cold.load_s, cold.prefill_tps, cold.decode_tps, cold.total_s) == (16.9, 2000.0, 60.0, 22.6)
+    warm = [sample_from_metadata({**meta, "load_duration": 0, "eval_duration": d}, model="m", reasoning="low",
+                                 task="plan", run=r, cold=False, wall_s=5.0, thinking_chars=100)
+            for r, d in ((2, 5_000_000_000), (3, 6_000_000_000))]
+    (row,) = summarize_inference([s.record() for s in [cold, *warm]])
+    assert (row["calls"], row["cold_load_s"], row["memory_gb"], row["thinking_chars"]) == (2, 16.9, 12.8, 100.0)
+    assert row["decode_tps"] == pytest.approx((60.0 + 50.0) / 2)
+    assert sample_from_metadata({}, model="m", reasoning=None, task="plain", run=1, cold=False, wall_s=1).decode_tps is None
+
+
+def test_cli_eval_reasoning_flag(tmp_path, monkeypatch):
+    from dbaudit import cli
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "runs.jsonl"
+    assert cli.main(["eval", "--dataset", "d3", "--fake", "--runs", "1", "--reasoning", "false", "--out", str(out)]) == 0
+    assert {json.loads(line)["reasoning"] for line in out.read_text().splitlines()} == {False}

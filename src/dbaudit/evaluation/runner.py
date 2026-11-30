@@ -40,6 +40,7 @@ class RunSpec:
     coverage: bool
     temperature: float | None
     source: Source = "static"
+    reasoning: bool | str | None = None  # None: LLM_REASONING from the settings
 
 
 def hardware() -> str:
@@ -68,7 +69,8 @@ def run_once(settings: Settings, spec: RunSpec, *, rubric: dict[str, list[str]],
              run_id: str | None = None) -> list[dict[str, Any]]:
     """Run the agent once. `llm` replaces the local model (tests, --fake); `meta` (Ollama version,
     model digest, feed commit, hardware) is copied into every record."""
-    s = replace(settings, llm_model=spec.model, llm_seed=spec.seed, llm_temperature=spec.temperature,
+    reasoning = settings.llm_reasoning if spec.reasoning is None else spec.reasoning
+    s = replace(settings, llm_model=spec.model, llm_reasoning=reasoning, llm_seed=spec.seed, llm_temperature=spec.temperature,
                 agent_ensure_coverage=spec.coverage, inventory_tags={"lab": spec.dataset.inventory_tag})
     guard = build_llm_guard(s)
     static: dict[str, Any] = {}
@@ -84,7 +86,7 @@ def run_once(settings: Settings, spec: RunSpec, *, rubric: dict[str, list[str]],
     run = {
         "run_id": run_id or f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}",
         "model": spec.model, "dataset": spec.dataset.name, "coverage": spec.coverage, "seed": spec.seed,
-        "temperature": spec.temperature, "source": spec.source, **(meta or {}),
+        "temperature": spec.temperature, "reasoning": reasoning, "source": spec.source, **(meta or {}),
         "invalid_tool_args": len(report.stats.invalid_tool_calls), "llm_calls": usage.total.calls,
         "tokens_in": usage.total.input_tokens, "tokens_out": usage.total.output_tokens,
         "llm_latency_s": usage.total.latency_s, "first_call_s": usage.calls[0].latency_s if usage.calls else None,
