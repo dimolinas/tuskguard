@@ -77,6 +77,32 @@ flowchart TB
 Dependencies point inward: the domain knows no AWS, HTTP or LLM library, and `container.py` wires
 the adapters in. Swapping the emulator for real AWS, or one model for another, is a setting.
 
+## Agent graph
+
+```mermaid
+flowchart TD
+  start([start]) --> inventory
+  inventory["inventory<br/><sub>instances in scope</sub>"] --> plan
+  plan["plan<br/><sub>LLM chooses tool calls</sub>"] -- "tool calls, steps left" --> tools
+  tools["tools<br/><sub>runs the scanners</sub>"] --> plan
+  plan -- "done, or step limit" --> ensure_coverage
+  ensure_coverage["ensure_coverage<br/><sub>runs what the LLM skipped</sub>"] --> prioritize
+  prioritize["prioritize<br/><sub>high · medium · low</sub>"] --> explain
+  explain["explain<br/><sub>LLM writes JSON per instance</sub>"] --> validate
+  validate["validate<br/><sub>same ids and priority?</sub>"] -- "rejected, one retry" --> explain
+  validate -- "valid, or retried" --> report
+  report["report<br/><sub>templates where the LLM failed</sub>"] --> finish([end])
+
+  classDef llm fill:#ede7f6,stroke:#7e57c2,color:#311b92
+  classDef code fill:#e8f5e9,stroke:#43a047,color:#1b5e20
+  class plan,explain llm
+  class inventory,tools,ensure_coverage,prioritize,validate,report code
+```
+
+Purple nodes call the LLM; green nodes are code and decide every finding. The plan loop is
+bounded (2 × instances + 4 steps), and if the model is refused or down the run still completes
+with template text.
+
 ## Quick start
 
 > macOS on Apple silicon, 24 GB RAM · Docker Desktop · Terraform ≥ 1.6 · Python 3.12 · Ollama
