@@ -17,7 +17,12 @@ REMEDIATION = {
     "RDS-06": "Set auto_minor_version_upgrade = true.",
     "RDS-07": "Set deletion_protection = true.",
     "RDS-08": "Upgrade to the newest minor version of the branch in a maintenance window.",
-    VULN: "Upgrade the engine to a minor version that fixes the published vulnerabilities.",
+    "RDS-09": "Plan a major version upgrade to a release in standard support (test it on a restored snapshot "
+              "first); until then the instance runs on paid RDS Extended Support.",
+    "RDS-10": "Break the network path: set publicly_accessible = false, place the instance in private subnets "
+              "with no route to the internet gateway, and restrict the security group to the VPC.",
+    VULN: "Upgrade the engine to a version that fixes the published vulnerabilities (a major version upgrade "
+          "when the branch has no fix).",
 }
 
 

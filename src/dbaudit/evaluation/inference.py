@@ -27,6 +27,7 @@ from dbaudit.config import Settings
 from dbaudit.container import (
     build_llm,
     build_llm_guard,
+    build_network_scanner,
     build_vulnerability_scanner,
     misconfiguration_rules,
     ollama_server,
@@ -108,7 +109,8 @@ def benchmark_prompts(settings: Settings) -> dict[str, list[BaseMessage]]:
     """The agent's own prompts on the lab: the first plan call, one explain call, a short question."""
     instances = lab_instances()
     listed = [{"id": i.id, "engine": i.engine, "version": str(i.engine_version)} for i in instances]
-    tools = AuditTools(build_vulnerability_scanner(settings), MisconfigurationScanner(misconfiguration_rules(StaticCatalog())))
+    tools = AuditTools(build_vulnerability_scanner(settings), MisconfigurationScanner(misconfiguration_rules(StaticCatalog())),
+                       build_network_scanner())
     state = baseline_state(instances, tools)
     worst = next(i for i in instances if i.id == "rds-10-worst")
     return {

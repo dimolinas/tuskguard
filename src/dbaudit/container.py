@@ -30,8 +30,10 @@ from dbaudit.domain.rules.rds import (
     BackupsDisabled,
     DbPortOpenToInternet,
     DeletionProtectionDisabled,
+    MajorVersionPastStandardSupport,
     MinorVersionBehind,
     PubliclyAccessible,
+    ReachableFromInternet,
     StorageNotEncrypted,
     TlsNotEnforced,
 )
@@ -73,7 +75,8 @@ def build_vulnerability_scanner(settings: Settings) -> VulnerabilityScanner:
 
 
 def misconfiguration_rules(catalog: EngineCatalog) -> list[MisconfigurationRule]:
-    """The rule registry, in report order. A new rule = a new class in domain/rules + one line here."""
+    """The configuration rule registry, in report order (the check_misconfigurations tool).
+    A new rule = a new class in domain/rules + one line here."""
     return [
         PubliclyAccessible(),            # RDS-01
         DbPortOpenToInternet(),          # RDS-02
@@ -83,12 +86,23 @@ def misconfiguration_rules(catalog: EngineCatalog) -> list[MisconfigurationRule]
         AutoMinorUpgradeDisabled(),      # RDS-06
         DeletionProtectionDisabled(),    # RDS-07
         MinorVersionBehind(catalog),     # RDS-08
+        MajorVersionPastStandardSupport(catalog),  # RDS-09
     ]
+
+
+def network_rules() -> list[MisconfigurationRule]:
+    """The network rule registry (the check_network_exposure tool)."""
+    return [ReachableFromInternet()]     # RDS-10
 
 
 def build_misconfiguration_scanner(settings: Settings) -> MisconfigurationScanner:
     """A fresh scanner per scan: its engine catalog is read once and kept for that scan only."""
     return MisconfigurationScanner(misconfiguration_rules(RdsEngineCatalog(_aws(settings).client("rds"))))
+
+
+def build_network_scanner() -> MisconfigurationScanner:
+    """RDS-10 over the network the inventory already read (subnets, routes, ACLs): no I/O of its own."""
+    return MisconfigurationScanner(network_rules())
 
 
 def build_llm_guard(settings: Settings) -> LlmGuard:
@@ -119,6 +133,7 @@ def build_agent(
     inventory: InstanceInventory | None = None,
     vulnerability_scanner: VulnerabilityScanner | None = None,
     misconfiguration_scanner: MisconfigurationScanner | None = None,
+    network_scanner: MisconfigurationScanner | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:
     """The audit agent. By default: the local model (behind `guard`, or a new one from the settings)
@@ -131,6 +146,7 @@ def build_agent(
         inventory=inventory or build_inventory(settings),
         vulnerability_scanner=vulnerability_scanner or build_vulnerability_scanner(settings),
         misconfiguration_scanner=misconfiguration_scanner or build_misconfiguration_scanner(settings),
+        network_scanner=network_scanner or build_network_scanner(),
         max_steps=settings.agent_max_steps,
         coverage=settings.agent_ensure_coverage,
     )
@@ -168,8 +184,9 @@ def unload_model(settings: Settings, model: str) -> None:
 
 
 def build_audit_tools(settings: Settings) -> AuditTools:
-    """Both scanners, fresh (a new feed cache and engine catalog per scan): for the no-LLM baseline."""
-    return AuditTools(build_vulnerability_scanner(settings), build_misconfiguration_scanner(settings))
+    """Every scanner, fresh (a new feed cache and engine catalog per scan): for the no-LLM baseline."""
+    return AuditTools(build_vulnerability_scanner(settings), build_misconfiguration_scanner(settings),
+                      build_network_scanner())
 
 
 def build_history(settings: Settings) -> ScanHistoryStore:

@@ -11,7 +11,7 @@ from dbaudit.agent.history import BASELINE, baseline_state, record_scan, snapsho
 from dbaudit.agent.render import render_markdown, text
 from dbaudit.agent.schemas import Report
 from dbaudit.agent.tools import AuditTools
-from dbaudit.container import misconfiguration_rules
+from dbaudit.container import build_network_scanner, misconfiguration_rules
 from dbaudit.domain.history import InstanceSnapshot, ScanSnapshot, diff_scans, for_storage
 from dbaudit.domain.models import Advisory, Severity, Version, VersionRange
 from dbaudit.domain.ports import FeedUnavailable, HistoryUnavailable
@@ -38,7 +38,8 @@ class Feed:
 
 
 def scan(feed: Feed, instances=None):
-    tools = AuditTools(VulnerabilityScanner(feed), MisconfigurationScanner(misconfiguration_rules(StaticCatalog())))
+    tools = AuditTools(VulnerabilityScanner(feed), MisconfigurationScanner(misconfiguration_rules(StaticCatalog())),
+                       build_network_scanner())
     return baseline_state(instances or lab_instances(), tools)
 
 
@@ -166,7 +167,8 @@ def watched(monkeypatch, tmp_path):
     feed = Feed([advisory(1, fixed="17.3")])
     monkeypatch.setattr(cli, "build_inventory", lambda s: StaticInventory(lab_instances()))
     monkeypatch.setattr(cli, "build_audit_tools", lambda s: AuditTools(
-        VulnerabilityScanner(feed), MisconfigurationScanner(misconfiguration_rules(StaticCatalog()))))
+        VulnerabilityScanner(feed), MisconfigurationScanner(misconfiguration_rules(StaticCatalog())),
+        build_network_scanner()))
     return cli, feed
 
 

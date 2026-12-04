@@ -7,6 +7,7 @@ from moto import mock_aws
 
 from dbaudit.adapters.rds_inventory import RdsInventory
 from dbaudit.domain.models import IngressRule, Version
+from dbaudit.domain.rules.rds import sg_exposure
 
 
 def test_version_parses_and_compares_numerically():
@@ -66,8 +67,7 @@ def test_inventory_translates_rds_into_domain(aws):
     assert good.storage_encrypted and not worst.storage_encrypted
     assert worst.backup_retention_days == 0 and not worst.auto_minor_version_upgrade
     assert worst.parameters.get("rds.force_ssl") == "0"
-    assert any(r.open_to_internet and r.covers_port(5432) for g in worst.security_groups for r in g.ingress)
-    assert not any(r.open_to_internet for g in good.security_groups for r in g.ingress)
+    assert sg_exposure(worst).versions == (4,) and sg_exposure(good).versions == ()
 
 
 def test_emulator_mode_ignores_the_remapped_endpoint_port(aws):
@@ -84,8 +84,7 @@ def test_emulator_mode_ignores_the_remapped_endpoint_port(aws):
     def seen(trust_reported_port: bool) -> tuple[int, bool]:
         (db,) = RdsInventory(rds, ec2, tag_filter={"lab": "remapped"},
                              trust_reported_port=trust_reported_port).list_instances()
-        exposed = any(r.open_to_internet and r.covers_port(db.port) for g in db.security_groups for r in g.ingress)
-        return db.port, exposed
+        return db.port, bool(sg_exposure(db).versions)
 
     assert seen(trust_reported_port=True) == (9306, False)  # real AWS: the reported port is the DB port
     assert seen(trust_reported_port=False) == (5432, True)  # emulator: 5432 open to 0.0.0.0/0 is caught

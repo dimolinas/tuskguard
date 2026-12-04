@@ -12,6 +12,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from dbaudit.domain.findings import scanner_of
+
 Cell = Literal["TP", "FP", "FN", "TN"]
 
 
@@ -60,16 +62,17 @@ def score_checks(expected: Mapping[str, Sequence[str]], found: Mapping[str, Sequ
 
 Record = dict[str, Any]
 GROUP = ("model", "reasoning", "dataset", "coverage")
-RULES = [f"RDS-0{n}" for n in range(1, 9)]
+RULES = [f"RDS-{n:02d}" for n in range(1, 11)]
 
 
 _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_JOINERS = re.compile("[_\\-\u2010-\u2015\u2212]")  # gpt-oss writes "major\u2011version" with a Unicode hyphen
 
 
 def _normalize(text: str) -> str:
-    """Lower case words: "_", "-" and CamelCase boundaries become spaces, so the Terraform name
-    (publicly_accessible) and the AWS API name (PubliclyAccessible) of a setting read the same."""
-    return " ".join(_CAMEL.sub(" ", text).lower().replace("_", " ").replace("-", " ").split())
+    """Lower case words: "_", hyphens (ASCII or Unicode) and CamelCase boundaries become spaces, so the
+    Terraform name (publicly_accessible) and the AWS API name (PubliclyAccessible) of a setting read the same."""
+    return " ".join(_JOINERS.sub(" ", _CAMEL.sub(" ", text)).lower().split())
 
 
 def rubric_hit(text: str, terms: Sequence[str]) -> bool:
@@ -127,10 +130,14 @@ def run_metrics(records: Sequence[Record]) -> list[dict[str, Any]]:
         expected = sum(len(r["expected"]) for r in rs)
         found_ok = sum(len(set(r["expected"]) & set(r["found"])) for r in rs)
         flagged = sum(len(r["found"]) for r in rs)
+        # What the run would have reported without ensure_coverage: the LLM asks before coverage runs,
+        # so the findings of the scanners it asked for are exactly the ones it would have got alone.
+        llm_only = sum(scanner_of(check) in r["requested"] for r in rs for check in r["expected"])
         with_cves = [r for r in rs if r.get("expected_cves") is not None]
         rows.append({
             **{k: first.get(k) for k in (*GROUP, "seed", "source")}, "run_id": run_id, "instances": len(rs),
             "findings_precision": _ratio(found_ok, flagged), "findings_recall": _ratio(found_ok, expected),
+            "llm_only_recall": _ratio(llm_only, expected),
             "cves_exact": _ratio(sum(sorted(r["expected_cves"]) == sorted(r["found_cves"]) for r in with_cves),
                                  len(with_cves)),
             "tool_recall": _ratio(requested, required),

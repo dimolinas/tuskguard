@@ -5,14 +5,14 @@
                                                                published CVEs affecting each instance
     python -m dbaudit vulns --version 17.2 [--version 17.12]   the same check for bare versions
     python -m dbaudit misconfig [--tag lab=pg-audit-fleet] [--list]
-                                                               rules RDS-01 to RDS-08 on each instance
-    python -m dbaudit scan  [--tag ...]                        both scanners, no LLM (the evaluation baseline)
+                                                               rules RDS-01 to RDS-10 on each instance
+    python -m dbaudit scan  [--tag ...]                        every scanner, no LLM (the evaluation baseline)
     python -m dbaudit audit [--tag ...] [--model qwen3:8b] [--no-coverage] [--json report.json]
                             [--markdown report.md] [--no-history]
                                                                the LangGraph agent on the local model
     python -m dbaudit watch [--tag ...] [--once] [--interval 3600] [--quiet] [--agent]
                                                                scheduled scans: new CVEs since the last scan
-    python -m dbaudit eval  --dataset d1 [--model qwen3:8b] [--runs 5] [--no-coverage] [--temperature 0.7]
+    python -m dbaudit eval  --dataset d1|d2|d3|d5 [--model qwen3:8b] [--runs 5] [--no-coverage] [--temperature 0.7]
                             [--source static|emulator] [--feed local|osv-api] [--fake] [--out results/eval_runs.jsonl]
                                                                evaluation runs (CLAUDE.md, step 7)
     python -m dbaudit bench --model qwen3:8b [--reasoning false] [--runs 5] [--out results/inference.jsonl]
@@ -38,14 +38,18 @@ from dbaudit.container import (
     build_audit_tools,
     build_history,
     build_inventory,
+    build_llm,
     build_llm_guard,
     build_misconfiguration_scanner,
+    build_network_scanner,
     build_vulnerability_scanner,
     ollama_server,
     unload_model,
 )
-from dbaudit.domain.findings import top_priority, vulnerability_finding
+from dbaudit.domain.findings import SCANNERS, top_priority, vulnerability_finding
 from dbaudit.domain.ports import HistoryUnavailable
+from dbaudit.domain.rules.rds import sg_exposure
+from dbaudit.services.misconfiguration_scanner import MisconfigurationScanner
 from dbaudit.domain.models import (
     DatabaseInstance,
     Outcome,
@@ -64,7 +68,7 @@ MARK = {Priority.HIGH: "H", Priority.MEDIUM: "M", Priority.LOW: "L"}
 
 def _row(i: DatabaseInstance) -> list[str]:
     yes = lambda b: "yes" if b else "no"  # noqa: E731
-    open_db = any(r.open_to_internet and r.covers_port(i.port) for g in i.security_groups for r in g.ingress)
+    open_db = bool(sg_exposure(i).versions)  # the whole internet reaches the DB port (RDS-02's test)
     port_open = "?" if i.unresolved_security_groups and not open_db else yes(open_db)  # "?" = a group was unreadable
     force_ssl = "?" if i.unresolved_parameter_group else i.parameters.get("rds.force_ssl", "default")
     return [i.id, str(i.engine_version), yes(i.publicly_accessible), port_open, yes(i.storage_encrypted),
@@ -128,8 +132,9 @@ def _vuln_lists(results: list[VulnerabilityResult]) -> None:
 
 
 def cmd_misconfig(settings: Settings, show_list: bool) -> int:
-    """Exit code 2 when any check is unverified: missing evidence is never a clean result."""
-    scanner = build_misconfiguration_scanner(settings)
+    """Configuration and network rules (RDS-01 to RDS-10) in one table. Exit code 2 when any check
+    is unverified: missing evidence is never a clean result."""
+    scanner = MisconfigurationScanner([*build_misconfiguration_scanner(settings).rules, *build_network_scanner().rules])
     results = scanner.check(build_inventory(settings).list_instances())
     rows = []
     for m in results:
@@ -157,15 +162,16 @@ def cmd_scan(settings: Settings) -> int:
     instances = build_inventory(settings).list_instances()
     vulns = build_vulnerability_scanner(settings).check(instances)
     misconfigs = build_misconfiguration_scanner(settings).check(instances)
+    network = build_network_scanner().check(instances)
     rows, unverified = [], 0
-    for instance, v, m in zip(instances, vulns, misconfigs):
+    for instance, v, m, n in zip(instances, vulns, misconfigs, network):
         vuln = vulnerability_finding(v)
-        checks = [*m.results, vuln]
+        checks = [*m.results, *n.results, vuln]
         unverified += sum(r.outcome is Outcome.UNVERIFIED for r in checks)
         top = top_priority(checks)
         cves = str(len(v.affecting)) if v.error is None else "?"
         rows.append([instance.id, str(instance.engine_version), top.value if top else "-", cves,
-                     " ".join(r.rule_id for r in m.findings) or "-"])
+                     " ".join(r.rule_id for r in [*m.findings, *n.findings]) or "-"])
     _table(["instance", "version", "priority", "cves", "misconfigurations"], rows)
     print(f"\n{len(instances)} instances, {unverified} unverified checks, {time.perf_counter() - start:.1f} s, no LLM")
     return 2 if unverified else 0
@@ -177,7 +183,7 @@ def cmd_audit(settings: Settings, json_path: str | None, markdown_path: str | No
     Compares the run with the scan history (unless history=False) to flag what is new."""
     guard = build_llm_guard(settings)
     graph = build_agent(settings, guard=guard)
-    print(f"model {settings.llm_model}, plan steps 2 x instances + 4 (floor {settings.agent_max_steps}), "
+    print(f"model {settings.llm_model}, plan steps {len(SCANNERS)} x instances + 4 (floor {settings.agent_max_steps}), "
           f"coverage {'on' if settings.agent_ensure_coverage else 'off'}")
     start, state = time.perf_counter(), cast(AuditState, {})
     for mode, chunk in graph.stream({}, stream_mode=["updates", "values"]):
@@ -350,6 +356,51 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_detect(settings: Settings, args: argparse.Namespace) -> int:
+    """The LLM alone as a detector on D6 (evaluation only): runs 1..N, one JSON line per (run, case)."""
+    from dbaudit.agent.fakes import ScriptedChatModel
+    from dbaudit.evaluation.detector import D6_PATH, detection_table, load_cases, rules_answer, run_detection
+    from dbaudit.evaluation.runner import hardware
+
+    dataset = load_cases(Path(args.cases) if args.cases else D6_PATH)
+    cases = [c for c in dataset["cases"] if not args.only or c["id"] in args.only.split(",")]
+    model = "fake" if args.fake else (args.model or settings.llm_model)
+    temperature = args.temperature if args.temperature is not None else settings.llm_temperature
+    settings = replace(settings, llm_model=model, llm_num_predict=args.num_predict, llm_temperature=temperature)
+    meta: dict[str, object] = {"hardware": hardware(), "dataset": dataset["dataset"], "server": dataset.get("server"),
+                               "temperature": temperature, "num_predict": args.num_predict, "num_ctx": settings.llm_num_ctx}
+    if args.fake:
+        meta.update(model_digest="fake", ollama_version=None)
+    else:
+        status = ollama_server(settings)
+        if model not in status.models:
+            print(f"{model} is not pulled: ollama pull {model}", file=sys.stderr)
+            return 1
+        for other in status.loaded:
+            if other != model:  # never two models in memory (24 GB)
+                print(f"unloading {other}")
+                unload_model(settings, other)
+        meta.update(model_digest=status.models[model]["digest"], ollama_version=status.version)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    print(f"{model} (reasoning {settings.llm_reasoning!r}) as a detector on {len(cases)} cases of {dataset['dataset']}, "
+          f"{args.runs} runs -> {out}")
+    for seed in range(args.first_seed, args.first_seed + args.runs):
+        s = replace(settings, llm_seed=seed)
+        guard = build_llm_guard(s)
+        llm = ScriptedChatModel(fallback=rules_answer, callbacks=[guard]) if args.fake else build_llm(s, guard=guard)
+        run = {"model": model, "reasoning": s.llm_reasoning, "seed": seed, **meta}
+        records = run_detection(llm, cases, run=run, usage=guard)
+        with out.open("a", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record, default=str) + "\n")
+        row = next(r for r in detection_table(records, by_check=False) if r["detector"] != "rules")
+        fmt = lambda v: "-" if v is None else f"{v:.2f}"  # noqa: E731
+        print(f"  seed {seed}: precision {fmt(row['precision'])}, recall {fmt(row['recall'])}, F1 {fmt(row['f1'])}, "
+              f"accuracy {fmt(row['accuracy'])}, errors {row['errors']}, {sum(r['latency_s'] for r in records):.1f} s", flush=True)
+    return 0
+
+
 def cmd_bench(settings: Settings, runs: int, out_path: str) -> int:
     """Inference benchmark of one model: cold load, prefill and decode speed on the agent's prompts."""
     from dbaudit.evaluation.inference import run_benchmark, summarize_inference
@@ -397,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     vul.add_argument("--list", action="store_true", help="also list the CVEs, once per distinct version")
     vul.add_argument("--source", choices=["osv-api", "local"],
                      help="vulnerability feed (default: DBAUDIT_VULN_SOURCE, else osv-api)")
-    mis = sub.add_parser("misconfig", help="misconfiguration rules RDS-01 to RDS-08 on each instance")
+    mis = sub.add_parser("misconfig", help="configuration and network rules RDS-01 to RDS-10 on each instance")
     mis.add_argument("--tag", help="key=value[,key=value]: only instances with these tags")
     mis.add_argument("--list", action="store_true", help="also list each finding with its evidence")
     scn = sub.add_parser("scan", help="both scanners on every instance, without the LLM (baseline)")
@@ -419,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
     wat.add_argument("--agent", action="store_true", help="run the LLM agent instead of the no-LLM baseline")
     wat.add_argument("--model", help="Ollama model for --agent (default: LLM_MODEL)")
     evl = sub.add_parser("eval", help="evaluation runs of one model on one dataset (step 7)")
-    evl.add_argument("--dataset", required=True, choices=["d1", "d2", "d3"])
+    evl.add_argument("--dataset", required=True, choices=["d1", "d2", "d3", "d5"])
     evl.add_argument("--model", help="Ollama model (default: LLM_MODEL)")
     evl.add_argument("--runs", type=int, default=5, help="runs, with seeds 1..N (default 5)")
     evl.add_argument("--no-coverage", action="store_true", help="ablation: ensure_coverage only records")
@@ -432,6 +483,17 @@ def main(argv: list[str] | None = None) -> int:
                      help="vulnerability feed (default: the vulndb clone, at the commit D1 froze)")
     evl.add_argument("--fake", action="store_true", help="scripted model instead of Ollama: checks the pipeline")
     evl.add_argument("--out", default="results/eval_runs.jsonl")
+    det = sub.add_parser("detect", help="evaluation only: the LLM alone judges the raw facts of D6 (PG-01 to PG-06)")
+    det.add_argument("--model", help="Ollama model (default: LLM_MODEL)")
+    det.add_argument("--reasoning", type=_reasoning, metavar="LEVEL", help="as for eval; default: LLM_REASONING")
+    det.add_argument("--runs", type=int, default=5, help="runs, with seeds 1..N (default 5)")
+    det.add_argument("--first-seed", type=int, default=1, help="seed of the first run (to add runs later)")
+    det.add_argument("--temperature", type=float, help="default: LLM_TEMPERATURE")
+    det.add_argument("--num-predict", type=int, default=6144, help="output tokens per answer, thinking included (default 6144)")
+    det.add_argument("--cases", help="dataset file (default eval/d6_internals/cases.json)")
+    det.add_argument("--only", help="comma-separated case ids")
+    det.add_argument("--fake", action="store_true", help="a scripted model that answers like the rules: checks the pipeline")
+    det.add_argument("--out", default="results/detect_runs.d6.jsonl", help="appended; notebook 05 reads it")
     ben = sub.add_parser("bench", help="inference benchmark of one model on the agent's prompts")
     ben.add_argument("--model", help="Ollama model (default: LLM_MODEL)")
     ben.add_argument("--reasoning", type=_reasoning, metavar="LEVEL", help="as for eval; default: LLM_REASONING")
@@ -466,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_eval(settings, args)
     if args.command == "bench":
         return cmd_bench(settings, args.runs, args.out)
+    if args.command == "detect":
+        return cmd_detect(settings, args)
     return 1
 
 

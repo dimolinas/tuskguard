@@ -1,0 +1,312 @@
+description: 'Ground truth for dataset d5. Written by src/utils/generate_datasets.py: do not edit.'
+dataset: d5
+inventory_tag: pg-audit-d5
+newest: '17.9'
+source: {vulndb_commit: 933bfff6682125845495163748b1fa7b17a1f813, advisories: '138', as_of: '2026-11-30'}
+misconfigurations:
+  d5-01-split-cidr: [RDS-02]
+  d5-02-ipv6-only: [RDS-02]
+  d5-03-all-traffic: [RDS-02]
+  d5-04-port-range: [RDS-02]
+  d5-05-second-group: [RDS-02]
+  d5-06-private-wide: []
+  d5-07-near-port: []
+  d5-08-reachable: [RDS-01, RDS-02, RDS-10]
+  d5-09-reachable-split: [RDS-01, RDS-02, RDS-10]
+  d5-10-acl-blocked: [RDS-01, RDS-02]
+  d5-11-no-route: [RDS-01, RDS-02]
+  d5-12-no-public-ip: [RDS-02]
+  d5-13-sg-closed: [RDS-01]
+  d5-14-pg13-newest: [RDS-09]
+  d5-15-pg13-default: [RDS-05, RDS-08, RDS-09]
+  d5-16-pg16-default: []
+  d5-17-pg11-extended: [RDS-05, RDS-09]
+  d5-18-pg16-stale: [RDS-08]
+cves:
+  11.22-rds.20241121: [CVE-2024-10976, CVE-2024-10977, CVE-2024-10978, CVE-2024-10979, CVE-2024-7348, CVE-2025-1094, CVE-2025-12817,
+    CVE-2025-12818, CVE-2025-4207, CVE-2025-8713, CVE-2025-8714, CVE-2025-8715, CVE-2026-116303, CVE-2026-116304, CVE-2026-116306,
+    CVE-2026-116307, CVE-2026-116308, CVE-2026-116309, CVE-2026-116311, CVE-2026-116314, CVE-2026-116315, CVE-2026-116316,
+    CVE-2026-116317, CVE-2026-116319, CVE-2026-116320, CVE-2026-116321, CVE-2026-116323, CVE-2026-116326, CVE-2026-116327,
+    CVE-2026-116330, CVE-2026-116331, CVE-2026-116332, CVE-2026-116335, CVE-2026-116336, CVE-2026-120139, CVE-2026-120141,
+    CVE-2026-120143, CVE-2026-120145, CVE-2026-120146, CVE-2026-120147, CVE-2026-120148, CVE-2026-120149, CVE-2026-120150,
+    CVE-2026-120151, CVE-2026-120153, CVE-2026-120154, CVE-2026-14661, CVE-2026-14662, CVE-2026-14663, CVE-2026-14664, CVE-2026-14666,
+    CVE-2026-14668, CVE-2026-14669, CVE-2026-14670, CVE-2026-14671, CVE-2026-14673, CVE-2026-14677, CVE-2026-14678, CVE-2026-14679,
+    CVE-2026-14680, CVE-2026-15741, CVE-2026-15742, CVE-2026-16237, CVE-2026-16239, CVE-2026-16240, CVE-2026-16241, CVE-2026-18024,
+    CVE-2026-18408, CVE-2026-18447, CVE-2026-19385, CVE-2026-2003, CVE-2026-2004, CVE-2026-2005, CVE-2026-2006, CVE-2026-6460,
+    CVE-2026-6464, CVE-2026-6467, CVE-2026-6469, CVE-2026-6470, CVE-2026-6471, CVE-2026-6472, CVE-2026-6473, CVE-2026-6474,
+    CVE-2026-6475, CVE-2026-6477, CVE-2026-6478, CVE-2026-6479, CVE-2026-6637]
+  '13.16': [CVE-2024-10976, CVE-2024-10977, CVE-2024-10978, CVE-2024-10979, CVE-2025-1094, CVE-2025-12817, CVE-2025-12818,
+    CVE-2025-4207, CVE-2025-8713, CVE-2025-8714, CVE-2025-8715, CVE-2026-116303, CVE-2026-116304, CVE-2026-116306, CVE-2026-116307,
+    CVE-2026-116308, CVE-2026-116309, CVE-2026-116311, CVE-2026-116314, CVE-2026-116315, CVE-2026-116316, CVE-2026-116317,
+    CVE-2026-116319, CVE-2026-116320, CVE-2026-116321, CVE-2026-116323, CVE-2026-116326, CVE-2026-116327, CVE-2026-116330,
+    CVE-2026-116331, CVE-2026-116332, CVE-2026-116335, CVE-2026-116336, CVE-2026-120139, CVE-2026-120141, CVE-2026-120143,
+    CVE-2026-120145, CVE-2026-120146, CVE-2026-120147, CVE-2026-120148, CVE-2026-120149, CVE-2026-120150, CVE-2026-120151,
+    CVE-2026-120153, CVE-2026-120154, CVE-2026-14661, CVE-2026-14662, CVE-2026-14663, CVE-2026-14664, CVE-2026-14666, CVE-2026-14668,
+    CVE-2026-14669, CVE-2026-14670, CVE-2026-14671, CVE-2026-14673, CVE-2026-14677, CVE-2026-14678, CVE-2026-14679, CVE-2026-14680,
+    CVE-2026-15741, CVE-2026-15742, CVE-2026-16237, CVE-2026-16239, CVE-2026-16240, CVE-2026-16241, CVE-2026-18024, CVE-2026-18408,
+    CVE-2026-18447, CVE-2026-19385, CVE-2026-2003, CVE-2026-2004, CVE-2026-2005, CVE-2026-2006, CVE-2026-6460, CVE-2026-6464,
+    CVE-2026-6467, CVE-2026-6469, CVE-2026-6470, CVE-2026-6471, CVE-2026-6472, CVE-2026-6473, CVE-2026-6474, CVE-2026-6475,
+    CVE-2026-6477, CVE-2026-6478, CVE-2026-6479, CVE-2026-6637]
+  '13.23': [CVE-2026-116303, CVE-2026-116304, CVE-2026-116306, CVE-2026-116307, CVE-2026-116308, CVE-2026-116309, CVE-2026-116311,
+    CVE-2026-116314, CVE-2026-116315, CVE-2026-116316, CVE-2026-116317, CVE-2026-116319, CVE-2026-116320, CVE-2026-116321,
+    CVE-2026-116323, CVE-2026-116326, CVE-2026-116327, CVE-2026-116330, CVE-2026-116331, CVE-2026-116332, CVE-2026-116335,
+    CVE-2026-116336, CVE-2026-120139, CVE-2026-120141, CVE-2026-120143, CVE-2026-120145, CVE-2026-120146, CVE-2026-120147,
+    CVE-2026-120148, CVE-2026-120149, CVE-2026-120150, CVE-2026-120151, CVE-2026-120153, CVE-2026-120154, CVE-2026-14661,
+    CVE-2026-14662, CVE-2026-14663, CVE-2026-14664, CVE-2026-14666, CVE-2026-14668, CVE-2026-14669, CVE-2026-14670, CVE-2026-14671,
+    CVE-2026-14673, CVE-2026-14677, CVE-2026-14678, CVE-2026-14679, CVE-2026-14680, CVE-2026-15741, CVE-2026-15742, CVE-2026-16237,
+    CVE-2026-16239, CVE-2026-16240, CVE-2026-16241, CVE-2026-18024, CVE-2026-18408, CVE-2026-18447, CVE-2026-19385, CVE-2026-2003,
+    CVE-2026-2004, CVE-2026-2005, CVE-2026-2006, CVE-2026-6460, CVE-2026-6464, CVE-2026-6467, CVE-2026-6469, CVE-2026-6470,
+    CVE-2026-6471, CVE-2026-6472, CVE-2026-6473, CVE-2026-6474, CVE-2026-6475, CVE-2026-6477, CVE-2026-6478, CVE-2026-6479,
+    CVE-2026-6637]
+  '16.3': [CVE-2024-10976, CVE-2024-10977, CVE-2024-10978, CVE-2024-10979, CVE-2024-7348, CVE-2025-1094, CVE-2025-12817, CVE-2025-12818,
+    CVE-2025-4207, CVE-2025-8713, CVE-2025-8714, CVE-2025-8715, CVE-2026-116303, CVE-2026-116304, CVE-2026-116306, CVE-2026-116307,
+    CVE-2026-116308, CVE-2026-116309, CVE-2026-116311, CVE-2026-116312, CVE-2026-116314, CVE-2026-116315, CVE-2026-116316,
+    CVE-2026-116317, CVE-2026-116319, CVE-2026-116320, CVE-2026-116321, CVE-2026-116323, CVE-2026-116326, CVE-2026-116327,
+    CVE-2026-116328, CVE-2026-116330, CVE-2026-116331, CVE-2026-116332, CVE-2026-116335, CVE-2026-116336, CVE-2026-120139,
+    CVE-2026-120141, CVE-2026-120143, CVE-2026-120145, CVE-2026-120146, CVE-2026-120147, CVE-2026-120148, CVE-2026-120149,
+    CVE-2026-120150, CVE-2026-120151, CVE-2026-120152, CVE-2026-120153, CVE-2026-120154, CVE-2026-14661, CVE-2026-14662, CVE-2026-14663,
+    CVE-2026-14664, CVE-2026-14666, CVE-2026-14668, CVE-2026-14669, CVE-2026-14670, CVE-2026-14671, CVE-2026-14672, CVE-2026-14673,
+    CVE-2026-14677, CVE-2026-14678, CVE-2026-14679, CVE-2026-14680, CVE-2026-15741, CVE-2026-15742, CVE-2026-16237, CVE-2026-16239,
+    CVE-2026-16240, CVE-2026-16241, CVE-2026-18024, CVE-2026-18408, CVE-2026-18447, CVE-2026-19385, CVE-2026-2003, CVE-2026-2004,
+    CVE-2026-2005, CVE-2026-2006, CVE-2026-6460, CVE-2026-6464, CVE-2026-6467, CVE-2026-6469, CVE-2026-6470, CVE-2026-6471,
+    CVE-2026-6472, CVE-2026-6473, CVE-2026-6474, CVE-2026-6475, CVE-2026-6477, CVE-2026-6478, CVE-2026-6479, CVE-2026-6637,
+    CVE-2026-6638]
+  '16.13': [CVE-2026-116303, CVE-2026-116304, CVE-2026-116306, CVE-2026-116307, CVE-2026-116308, CVE-2026-116309, CVE-2026-116311,
+    CVE-2026-116312, CVE-2026-116314, CVE-2026-116315, CVE-2026-116316, CVE-2026-116317, CVE-2026-116319, CVE-2026-116320,
+    CVE-2026-116321, CVE-2026-116323, CVE-2026-116326, CVE-2026-116327, CVE-2026-116328, CVE-2026-116330, CVE-2026-116331,
+    CVE-2026-116332, CVE-2026-116335, CVE-2026-116336, CVE-2026-120139, CVE-2026-120141, CVE-2026-120143, CVE-2026-120145,
+    CVE-2026-120146, CVE-2026-120147, CVE-2026-120148, CVE-2026-120149, CVE-2026-120150, CVE-2026-120151, CVE-2026-120152,
+    CVE-2026-120153, CVE-2026-120154, CVE-2026-14661, CVE-2026-14662, CVE-2026-14663, CVE-2026-14664, CVE-2026-14666, CVE-2026-14668,
+    CVE-2026-14669, CVE-2026-14670, CVE-2026-14671, CVE-2026-14672, CVE-2026-14673, CVE-2026-14677, CVE-2026-14678, CVE-2026-14679,
+    CVE-2026-14680, CVE-2026-15741, CVE-2026-15742, CVE-2026-16237, CVE-2026-16239, CVE-2026-16240, CVE-2026-16241, CVE-2026-18024,
+    CVE-2026-18408, CVE-2026-18447, CVE-2026-19385, CVE-2026-6460, CVE-2026-6464, CVE-2026-6467, CVE-2026-6469, CVE-2026-6470,
+    CVE-2026-6471, CVE-2026-6472, CVE-2026-6473, CVE-2026-6474, CVE-2026-6475, CVE-2026-6477, CVE-2026-6478, CVE-2026-6479,
+    CVE-2026-6637, CVE-2026-6638]
+  '17.9': [CVE-2026-116303, CVE-2026-116304, CVE-2026-116306, CVE-2026-116307, CVE-2026-116308, CVE-2026-116309, CVE-2026-116310,
+    CVE-2026-116311, CVE-2026-116312, CVE-2026-116314, CVE-2026-116315, CVE-2026-116316, CVE-2026-116317, CVE-2026-116319,
+    CVE-2026-116320, CVE-2026-116321, CVE-2026-116323, CVE-2026-116325, CVE-2026-116326, CVE-2026-116327, CVE-2026-116328,
+    CVE-2026-116330, CVE-2026-116331, CVE-2026-116332, CVE-2026-116333, CVE-2026-116335, CVE-2026-116336, CVE-2026-120139,
+    CVE-2026-120141, CVE-2026-120142, CVE-2026-120143, CVE-2026-120145, CVE-2026-120146, CVE-2026-120147, CVE-2026-120148,
+    CVE-2026-120149, CVE-2026-120150, CVE-2026-120151, CVE-2026-120152, CVE-2026-120153, CVE-2026-120154, CVE-2026-14661,
+    CVE-2026-14662, CVE-2026-14663, CVE-2026-14664, CVE-2026-14666, CVE-2026-14668, CVE-2026-14669, CVE-2026-14670, CVE-2026-14671,
+    CVE-2026-14672, CVE-2026-14677, CVE-2026-14678, CVE-2026-14679, CVE-2026-14680, CVE-2026-14681, CVE-2026-15741, CVE-2026-15742,
+    CVE-2026-16237, CVE-2026-16239, CVE-2026-16240, CVE-2026-16241, CVE-2026-18024, CVE-2026-18408, CVE-2026-18447, CVE-2026-19385,
+    CVE-2026-6460, CVE-2026-6464, CVE-2026-6467, CVE-2026-6469, CVE-2026-6470, CVE-2026-6471, CVE-2026-6472, CVE-2026-6473,
+    CVE-2026-6474, CVE-2026-6475, CVE-2026-6476, CVE-2026-6477, CVE-2026-6478, CVE-2026-6479, CVE-2026-6637, CVE-2026-6638]
+instances:
+  d5-01-split-cidr:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: split_open
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-02-ipv6-only:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: ipv6_open
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-03-all-traffic:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: all_traffic_open
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-04-port-range:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: range_open
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-05-second-group:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: [open_db]
+    subnet_group: private
+  d5-06-private-wide:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private_wide
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-07-near-port:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: near_port_open
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-08-reachable:
+    version: '17.9'
+    public: true
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: open_db
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: public
+  d5-09-reachable-split:
+    version: '17.9'
+    public: true
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: split_open
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: public
+  d5-10-acl-blocked:
+    version: '17.9'
+    public: true
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: open_db
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: public_blocked
+  d5-11-no-route:
+    version: '17.9'
+    public: true
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: open_db
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-12-no-public-ip:
+    version: '17.9'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: open_db
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: public
+  d5-13-sg-closed:
+    version: '17.9'
+    public: true
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: public
+  d5-14-pg13-newest:
+    version: '13.23'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-15-pg13-default:
+    version: '13.16'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: default
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-16-pg16-default:
+    version: '16.13'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: default
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-17-pg11-extended:
+    version: 11.22-rds.20241121
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: default
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private
+  d5-18-pg16-stale:
+    version: '16.3'
+    public: false
+    encrypted: true
+    backups: 7
+    auto_minor: true
+    deletion_protection: true
+    security_group: private
+    parameter_group: tls_required
+    tags: {lab: pg-audit-d5}
+    extra_security_groups: []
+    subnet_group: private

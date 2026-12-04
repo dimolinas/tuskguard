@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dbaudit.domain.findings import SCANNERS
+
 CHARS_PER_TOKEN = 3  # deliberately low (English averages ~4): overestimates tokens, so errs safe
 # The chat template adds tokens the text does not show: gpt-oss:20b used 89 input tokens for a
 # 78-character prompt (measured 2026-11-30, ~60-70 tokens of preamble). Margins above that.
@@ -34,11 +36,11 @@ def estimate_prompt_tokens(chars: int, messages: int) -> int:
 MAX_PLAN_STEPS = 200  # hard cap on the plan/tools loop, whatever the fleet size
 
 
-def plan_step_limit(instances: int, floor: int) -> int:
+def plan_step_limit(instances: int, floor: int, scanners: int = len(SCANNERS)) -> int:
     """Plan (LLM) steps allowed for a run: enough for a model that requests one tool per step
-    (gpt-oss:20b does, measured 2026-11-30) to cover both scanners on every instance, plus a few
+    (gpt-oss:20b does, measured 2026-11-30) to run every scanner on every instance, plus a few
     for list/details calls; never below the configured floor, never above MAX_PLAN_STEPS."""
-    return min(max(floor, 2 * instances + 4), MAX_PLAN_STEPS)
+    return min(max(floor, scanners * instances + 4), MAX_PLAN_STEPS)
 
 
 def check_call_allowed(calls_made: int, *, max_calls: int) -> None:

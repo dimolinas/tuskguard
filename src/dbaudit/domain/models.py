@@ -57,16 +57,50 @@ class IngressRule:
             return False
         return self.from_port <= port <= self.to_port
 
-    @property
-    def open_to_internet(self) -> bool:
-        return self.cidr in ("0.0.0.0/0", "::/0")
-
 
 @dataclass(frozen=True)
 class SecurityGroup:
     id: str
     name: str
     ingress: tuple[IngressRule, ...] = ()
+
+
+@dataclass(frozen=True)
+class Route:
+    """One route of a subnet's route table: destination CIDR -> target (igw-..., local, nat-...)."""
+
+    destination: str
+    target: str
+
+    @property
+    def to_internet_gateway(self) -> bool:
+        return self.target.startswith("igw-")
+
+
+@dataclass(frozen=True)
+class NetworkAclEntry:
+    """One numbered rule of a network ACL. NACLs are stateless: the lowest matching number decides."""
+
+    rule_number: int
+    egress: bool
+    allow: bool
+    protocol: str  # "6" or "tcp", "17", or "-1" for all
+    from_port: int | None
+    to_port: int | None
+    cidr: str
+
+
+@dataclass(frozen=True)
+class Subnet:
+    """A subnet of the instance's DB subnet group, with the route table and network ACL in effect
+    (the explicitly associated ones, or the VPC's main route table and default ACL)."""
+
+    id: str
+    availability_zone: str
+    route_table_id: str | None = None
+    routes: tuple[Route, ...] = ()
+    network_acl_id: str | None = None
+    acl_entries: tuple[NetworkAclEntry, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,6 +121,8 @@ class DatabaseInstance:
     parameter_group: str | None = None
     parameters: dict[str, str] = field(default_factory=dict)  # values a custom parameter group reports
     unresolved_parameter_group: str | None = None  # custom group listed by the instance, not readable
+    subnets: tuple[Subnet, ...] = ()  # the DB subnet group: where the instance can be placed
+    unresolved_network: str | None = None  # why the subnets, routes or network ACLs could not be read
     tags: dict[str, str] = field(default_factory=dict)
     source: str = "aws-rds"
 

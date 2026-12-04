@@ -12,4 +12,6 @@ terms:
   RDS-06: [auto_minor_version_upgrade]
   RDS-07: [deletion_protection]
   RDS-08: [upgrade, minor version]
+  RDS-09: [major version, major upgrade]  # past standard support: a minor upgrade does not end it
+  RDS-10: [publicly_accessible, private subnet, route, security group]  # break any link of the path
   VULN: [upgrade, minor version]  # not in the original rubric: the published-vulnerability finding

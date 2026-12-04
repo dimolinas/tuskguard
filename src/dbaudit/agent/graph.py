@@ -50,8 +50,9 @@ class AgentNodes:
 
 
 def build_nodes(*, llm: BaseChatModel, inventory: InstanceInventory, vulnerability_scanner: VulnerabilityScanner,
-                misconfiguration_scanner: MisconfigurationScanner, max_steps: int, coverage: bool) -> AgentNodes:
-    tools = AuditTools(vulnerability_scanner, misconfiguration_scanner)
+                misconfiguration_scanner: MisconfigurationScanner, network_scanner: MisconfigurationScanner,
+                max_steps: int, coverage: bool) -> AgentNodes:
+    tools = AuditTools(vulnerability_scanner, misconfiguration_scanner, network_scanner)
     return AgentNodes(
         inventory=InventoryNode(inventory, max_steps=max_steps, coverage=coverage),
         plan=PlanNode(llm), tools=ToolsNode(tools), ensure_coverage=EnsureCoverageNode(tools),

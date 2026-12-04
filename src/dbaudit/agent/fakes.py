@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from dbaudit.agent.prompts import read_facts
 from dbaudit.agent.templates import REMEDIATION
-from dbaudit.agent.tools import CHECK_MISCONFIGURATIONS, CHECK_VULNERABILITIES
+from dbaudit.agent.tools import SCAN_TOOLS
 
 Reply = AIMessage | str | Callable[[list[BaseMessage], dict[str, Any]], AIMessage | str]
 
@@ -85,10 +85,10 @@ def task_instances(messages: Sequence[BaseMessage]) -> list[str]:
 
 
 def plan_all(instance_ids: Sequence[str], *, skip: Sequence[str] = ()) -> AIMessage:
-    """One message requesting both scanners for every instance except `skip`."""
+    """One message requesting every scanner for every instance except `skip`."""
     ids = count()
     calls = [{"name": tool, "args": {"instance_id": iid}, "id": f"call_{next(ids)}", "type": "tool_call"}
-             for iid in instance_ids if iid not in skip for tool in (CHECK_VULNERABILITIES, CHECK_MISCONFIGURATIONS)]
+             for iid in instance_ids if iid not in skip for tool in SCAN_TOOLS]
     return AIMessage("", tool_calls=calls)
 
 

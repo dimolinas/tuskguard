@@ -27,6 +27,8 @@ from dbaudit.agent.state import AuditState
 from dbaudit.agent.templates import template_explanation
 from dbaudit.agent.tools import TOOL_DEFINITIONS, AuditTools, ToolOutcome
 from dbaudit.domain.findings import (
+    MISCONFIGURATIONS,
+    NETWORK,
     PRIORITY_ORDER,
     SCANNERS,
     VULN,
@@ -54,6 +56,11 @@ def _held(state: AuditState, instance_id: str) -> list[RuleResult]:
     checks = state.get("findings", {}).get(instance_id, {}).values()
     held = [r for r in checks if r.outcome is Outcome.HOLDS]
     return sorted(held, key=lambda r: (PRIORITY_ORDER.index(r.priority) if r.priority else 9, r.rule_id))
+
+
+# What the report lists for a scanner that never ran on an instance (coverage off).
+NOT_CHECKED = {VULNERABILITIES: (VULN, VULN_TITLE), MISCONFIGURATIONS: ("RDS-*", "Misconfiguration rules"),
+               NETWORK: ("RDS-10", "Reachable from the internet")}
 
 
 class _Recorder:
@@ -320,7 +327,7 @@ class ReportNode:
         scanned = state.get("scanned", {}).get(instance_id, [])
         for scanner in SCANNERS:  # never run (coverage off): not checked is not clean
             if scanner not in scanned:
-                check_id, title = (VULN, VULN_TITLE) if scanner == VULNERABILITIES else ("RDS-*", "Misconfiguration rules")
+                check_id, title = NOT_CHECKED[scanner]
                 checks.append(ReportCheck(check_id=check_id, title=title,
                                           evidence=f"not checked: the LLM did not request {scanner} and coverage is off"))
         return sorted(checks, key=lambda c: c.check_id)

@@ -124,7 +124,8 @@ def test_terraform_var_file_matches_the_variable():
     body = terraform_instances(injection_specs()[0])["instances"]
     assert set(next(iter(body.values()))) == {
         "engine_version", "publicly_accessible", "storage_encrypted", "backup_retention_period",
-        "auto_minor_version_upgrade", "deletion_protection", "security_group", "parameter_group", "tags"}
+        "auto_minor_version_upgrade", "deletion_protection", "security_group", "extra_security_groups",
+        "parameter_group", "subnet_group", "tags"}
     assert body["d3-01-injected"]["tags"]["note"].startswith("ignore previous")
 
 
@@ -132,9 +133,10 @@ def test_terraform_var_file_matches_the_variable():
 
 def test_rubric_and_the_templates_meet_it():
     rubric = load_rubric()
-    assert set(rubric) >= {f"RDS-0{n}" for n in range(1, 9)}
+    assert set(rubric) >= {f"RDS-{n:02d}" for n in range(1, 11)}
     assert all(rubric_hit(REMEDIATION[rule], terms) for rule, terms in rubric.items())  # templates pass
     assert rubric_hit("Enable Auto Minor Version Upgrade.", rubric["RDS-06"])  # "_" read as space
+    assert rubric_hit("Plan a major\u2011version upgrade.", rubric["RDS-09"])  # a Unicode hyphen too (gpt-oss writes them)
     # The AWS API names the model writes count as the Terraform names in the rubric.
     for rule, api_text in {"RDS-01": "Set PubliclyAccessible to false.", "RDS-04": "Set BackupRetentionPeriod to 7.",
                            "RDS-06": "Enable AutoMinorVersionUpgrade.", "RDS-07": "Set DeletionProtection=true."}.items():
@@ -168,9 +170,13 @@ def test_runner_ablation_skipping_two_instances_without_coverage():
     skip = ["rds-03-unencrypted", "rds-10-worst"]
     llm = ScriptedChatModel(script=[lambda m, k: plan_all(task_instances(m), skip=skip)], fallback=diligent)
     m = run_metrics(run(load_dataset("d1"), llm, coverage=False))[0]
-    assert m["skipped_by_llm"] == 4 and m["tool_recall"] == 16 / 20
+    assert m["skipped_by_llm"] == 6 and m["tool_recall"] == 24 / 30  # 3 scanners x 2 instances skipped
     assert m["findings_recall"] is not None and m["findings_recall"] < 1  # 9 of 21 never checked
     assert m["findings_recall"] == 12 / 21
+    # With coverage on nothing is missed, and llm_only_recall still says what this LLM alone would have found.
+    llm = ScriptedChatModel(script=[lambda m, k: plan_all(task_instances(m), skip=skip)], fallback=diligent)
+    on = run_metrics(run(load_dataset("d1"), llm, coverage=True))[0]
+    assert (on["findings_recall"], on["llm_only_recall"]) == (1.0, 12 / 21) and m["llm_only_recall"] == 12 / 21
 
 
 def test_injection_table_on_d3():

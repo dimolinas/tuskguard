@@ -6,6 +6,7 @@ decides which ones to plug in. Each interface is deliberately small (the I in SO
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Protocol
 
 from dbaudit.domain.history import ScanSnapshot
@@ -31,10 +32,13 @@ class FeedUnavailable(Exception):
 
 
 class EngineCatalog(Protocol):
-    """The engine versions the platform offers (on RDS: DescribeDBEngineVersions).
-    Raises CatalogUnavailable when it can't be read."""
+    """What the platform offers for an engine: its versions (on RDS: DescribeDBEngineVersions), and
+    the last day of standard support of each major (DescribeDBMajorEngineVersions; None when it
+    publishes no date for that major). Raises CatalogUnavailable when it can't be read."""
 
     def versions(self, engine: str) -> list[Version]: ...
+
+    def standard_support_end(self, engine: str, major: int) -> date | None: ...
 
 
 class CatalogUnavailable(Exception):
