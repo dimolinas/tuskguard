@@ -1,0 +1,529 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+% El último idioma de la lista es el principal; es-tabla usa "Tabla" en lugar de "Cuadro".
+\usepackage[english,spanish,es-tabla]{babel}
+\usepackage{cite}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,babel}
+\usepackage[hidelinks]{hyperref}
+
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\herr}[1]{\texttt{#1}}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\title{\LARGE\bfseries Auditoría automatizada de vulnerabilidades y malas configuraciones en PostgreSQL mediante un agente basado en LLM}
+
+\author{
+\IEEEauthorblockN{Diego Enrique Molina Sánchez}
+\IEEEauthorblockA{
+Facultad de Ingeniería\\
+Universidad Nacional de Colombia, Sede Bogotá\\
+Bogotá, Colombia
+}
+}
+
+\maketitle
+
+% =====================================================
+\begin{abstract}
+\mdseries La versión de un motor de bases de datos indica qué vulnerabilidades publicadas lo afectan, pero no si la instancia está expuesta o mal configurada. Se presenta un agente de solo lectura que audita instancias de PostgreSQL en Amazon RDS: compara la versión con una fuente pública y actualizada de CVE y evalúa diez reglas de configuración, incluida la ruta de red completa desde Internet hasta el puerto de la base de datos. El código decide los hallazgos y su prioridad; un modelo de lenguaje (LLM) de pesos abiertos, local y orquestado con LangGraph, elige las herramientas y redacta explicaciones que se validan antes del reporte. El laboratorio se define con Terraform sobre el emulador oficial de AWS y el desarrollo sigue CRISP-DM. En 72 instancias (720 decisiones) no hubo falsos positivos ni falsos negativos, los CVE coinciden con los 436 pares versión--CVE oficiales de cinco versiones con soporte y la regla de red evitó los falsos positivos de cuatro comprobaciones más simples. Al comparar dos modelos locales en 30 ejecuciones, el LLM dejó análisis sin pedir en 13 de ellas; los hallazgos fueron idénticos en todas porque el código completó la cobertura.
+\end{abstract}
+\vspace{4pt}
+
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+\begin{IEEEkeywords}
+\mdseries PostgreSQL, Amazon RDS, CVE, malas configuraciones, exposición de red, agentes LLM, LangGraph, infraestructura como código, CRISP-DM
+\end{IEEEkeywords}
+\vspace{3pt}
+
+\begin{otherlanguage}{english}
+\begin{abstract}
+\mdseries The version of a database engine tells which published vulnerabilities affect it, but not whether the instance is exposed or misconfigured. We present a read-only agent that audits PostgreSQL instances on Amazon RDS: it compares the version with a public, continuously updated CVE source and evaluates ten configuration rules, including the full network path from the internet to the database port. Code decides the findings and their priority; an open-weight, locally run large language model (LLM), orchestrated with LangGraph, chooses the tools and writes explanations that are validated before the report. The laboratory is defined with Terraform on the official AWS emulator, and development follows CRISP-DM. Over 72 instances (720 decisions) there were no false positives or false negatives, the CVEs match the 436 official version--CVE pairs of five supported versions, and the network rule avoided the false positives of four simpler checks. Comparing two local models over 30 runs, the LLM left scans unrequested in 13 of them; findings were identical in all runs because the code completed the coverage.
+\end{abstract}
+\vspace{4pt}
+
+\renewcommand{\IEEEkeywordsname}{Index Terms}
+\begin{IEEEkeywords}
+\mdseries PostgreSQL, Amazon RDS, CVE, security misconfiguration, network exposure, LLM agents, LangGraph, infrastructure as code, CRISP-DM
+\end{IEEEkeywords}
+\end{otherlanguage}
+
+% =====================================================
+\section{Introducción}
+
+PostgreSQL es uno de los gestores de bases de datos de código abierto más usados en la nube. Su riesgo tiene dos dimensiones, que suelen auditarse por separado: el código del motor y de sus utilidades, y la configuración con que se despliega. El 13 de agosto de 2026 el proyecto corrigió 28 vulnerabilidades; 14 tienen una puntuación CVSS~3.1 de 8.8 y 12 de ellas solo requieren privilegios bajos \cite{pgrelease}.
+
+La versión es una condición necesaria, pero no suficiente, de exposición. Tres fallas de ese boletín lo muestran: \mbox{CVE-2026-19385} está en \texttt{pg\_dump} \cite{cve19385}, \mbox{CVE-2026-18408} en \texttt{psql} \cite{cve18408} y \mbox{CVE-2026-14677} solo aplica a compilaciones de 32 bits \cite{cve14677}. Por su versión, una instancia 17.9 está \emph{afectada} por las tres, pero las dos primeras dependen de los clientes que respaldan y restauran, y la tercera no aplica a un servidor de 64 bits. A la inversa, una instancia actualizada puede estar abierta a Internet, sin cifrado o sin respaldos, y ningún CVE lo indica. En un servicio administrado como Amazon RDS, sin acceso al sistema operativo, esa parte del riesgo se decide en la configuración del servicio y de la red virtual.
+
+El objetivo es un agente que automatice esta auditoría de forma periódica y verificable. Las contribuciones son: (i) una capa determinista que decide cada hallazgo con evidencia y tres resultados posibles: \emph{se cumple}, \emph{no se cumple} o \emph{no verificado}; (ii) un agente en LangGraph \cite{langgraph} cuyo LLM elige herramientas y explica, pero no puede agregar, quitar ni cambiar hallazgos; (iii) un laboratorio reproducible, descrito como código, con cuatro conjuntos de datos con respuesta conocida; y (iv) una evaluación frente a la fuente oficial, líneas base y herramientas existentes, con una comparación de dos LLM locales.
+
+% =====================================================
+\section{Trabajos Relacionados}
+\label{sec:relacionados}
+
+\textbf{Versiones y configuración.} La correlación entre inventarios y CVE sufre por identificadores no uniformes \cite{benthin2017} y, si usa solo la versión, por una tasa alta de falsos positivos \cite{helmke2022}. Santos et al. \cite{santos2026} muestran que parte de las fallas solo se manifiesta con ciertas opciones de compilación, que los avisos rara vez mencionan. En configuración, el CIS Benchmark \cite{cisbenchmark} y Angelakos \cite{angelakos2025} catalogan malas prácticas de PostgreSQL; Mndeme et al. \cite{mndeme2023} concluyen que es menos resiliente por defecto que SQL Server, y Kumi et al. \cite{kumi2021} automatizan la auditoría de servidores Apache, PHP y MySQL. Para RDS, los controles de AWS Security Hub \cite{securityhub} son la referencia del catálogo; la Sección~\ref{sec:valor} contrasta las herramientas existentes.
+
+\textbf{Agentes LLM en seguridad.} Toprani y Madisetti \cite{toprani2025} detectan el 85\,\% de las configuraciones erróneas dependientes del contexto en plantillas de infraestructura como código. PentestGPT \cite{deng2024} separa razonamiento, acción y análisis, y Fang et al. \cite{fang2024} muestran que un agente puede explotar fallas de un día a partir del texto del CVE. La inyección de instrucciones encabeza la lista de riesgos de OWASP para estas aplicaciones \cite{owasp}. A diferencia de esos trabajos, aquí el LLM no decide qué es un hallazgo.
+
+% =====================================================
+\section{Metodología}
+\label{sec:metodologia}
+
+El desarrollo sigue CRISP-DM \cite{chapman2000}, adaptado a un proyecto que no entrena un modelo, como es habitual fuera de la minería de datos \cite{martinez2021}: el papel del modelo lo cumple el agente, y el de los datos, los avisos de vulnerabilidades y la evidencia que la API informa de cada instancia (Tabla~\ref{tab:crisp}).
+
+\begin{table}[t]
+\centering
+\caption{Fases de CRISP-DM en este trabajo}
+\label{tab:crisp}
+\footnotesize
+\begin{tabular}{@{}P{2.0cm}P{6.2cm}@{}}
+\toprule
+\textbf{Fase} & \textbf{Adaptación y artefacto} \\
+\midrule
+Negocio & Pregunta de auditoría (afectado, expuesto, mal configurado) y criterios C1--C5. \\
+Datos & Avisos OSV, API de RDS y EC2, calendario de versiones; problemas de calidad de cada fuente. \\
+Preparación & Laboratorio en Terraform y conjuntos D1, D2, D3 y D5 con respuesta conocida. \\
+Modelado & Catálogo de reglas, ruta de red y agente LangGraph (Figs.~\ref{fig:sistema} y~\ref{fig:agente}). \\
+Evaluación & Fuente oficial, líneas base, herramientas existentes y comparación de dos LLM. \\
+Despliegue & Reportes, historial de análisis y ejecución programada. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El proceso iteró dos veces. La primera iteración construyó el agente con dos herramientas (vulnerabilidades y reglas RDS-01 a RDS-08) y obtuvo precisión y exhaustividad de 1.0 en todas las configuraciones, de modo que sus casos no discriminaban. La segunda añadió RDS-09 y RDS-10, la herramienta de red y un conjunto de casos difíciles. Respecto de la propuesta inicial, el alcance se acotó a PostgreSQL administrado en RDS: los antipatrones que requieren consultas SQL, las versiones de los clientes y las condiciones de exposición por CVE pasan a trabajo futuro.
+
+\emph{Afectado} se decide con la versión y \emph{expuesto}, con la configuración de la instancia. Cuando falta evidencia el resultado es \emph{no verificado}, nunca ausencia de hallazgo. Los criterios de éxito son:
+\begin{itemize}
+  \item \textbf{C1.} Los CVE de cada versión coinciden con los que publica PostgreSQL.
+  \item \textbf{C2.} Hay menos falsos positivos que con comprobaciones simples de exposición.
+  \item \textbf{C3.} Se detectan todas las malas configuraciones sembradas y no se reportan las ausentes.
+  \item \textbf{C4.} El agente solo lee: no modifica la infraestructura.
+  \item \textbf{C5.} Ejecuciones repetidas producen los mismos hallazgos, también con otro modelo.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[yscale=0.95,
+  font=\scriptsize,
+  caja/.style={draw, rounded corners=2pt, align=center, inner sep=2.5pt, fill=white},
+  zona/.style={draw, dashed, rounded corners=4pt},
+  grupo/.style={draw, rounded corners=3pt, fill=black!4},
+  capa/.style={draw, align=center, minimum height=6mm, text width=44mm, inner sep=1.5pt, fill=white},
+  flecha/.style={-{Latex[length=1.8mm]}},
+  linea/.style={draw, thin},
+  doble/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]}},
+  rotulo/.style={font=\tiny, align=center}]
+% --- equipo local
+\draw[zona] (-0.2,-0.45) rectangle (15.25,5.55);
+\node[anchor=north east, font=\scriptsize\itshape] at (15.2,5.52) {Equipo local: todo escucha solo en 127.0.0.1};
+% --- terraform
+\node[caja, text width=50mm] (tf) at (2.75,5.05) {Terraform: conjuntos D1, D2, D3 y D5};
+% --- emulador
+\draw[grupo] (0,-0.25) rectangle (7.25,4.15);
+\node[anchor=north west, font=\scriptsize\bfseries] at (0.05,4.13) {AWS Emulator en Docker (HTTPS, puerto 9297)};
+\draw[rounded corners=2pt] (0.15,-0.1) rectangle (7.1,3.6);
+\node[anchor=north west] at (0.2,3.58) {VPC 10.60.0.0/16, dos zonas};
+\node[caja, text width=11mm] (igw) at (0.95,2.25) {Puerta de Internet};
+\node[caja, text width=12mm] (rt)  at (2.65,2.25) {Rutas 0.0.0.0/0};
+\node[caja, text width=18mm] (pub) at (4.6,3.0) {2 públicas};
+\node[caja, text width=18mm] (blo) at (4.6,2.25) {2 con NACL que niega 5432};
+\node[caja, text width=18mm] (pri) at (4.6,1.45) {2 privadas};
+\node[caja, text width=9mm, fill=black!8] (rds) at (6.35,2.25) {RDS ($\times$10\\D1,\\$\times$18 D5)};
+\node[caja, text width=62mm] (sg) at (3.6,0.45) {9 grupos de seguridad, 2 de parámetros y 3 de subredes\\(controlan el acceso a cada instancia)};
+\draw[flecha] (igw) -- (rt);
+\draw[flecha] (rt.east) -- ++(0.2,0) |- (pub.west);
+\draw[flecha] (rt.east) -- (blo.west);
+\draw[linea] (pub.east) -- (rds.north west);
+\draw[linea] (blo.east) -- (rds.west);
+\draw[linea] (pri.east) -- (rds.south west);
+\draw[flecha] (tf.south) -- node[right, rotulo] {API EC2, RDS y STS} (2.75,4.15);
+% --- agente
+\draw[grupo] (8.0,-0.25) rectangle (12.8,4.15);
+\node[anchor=north west, font=\scriptsize\bfseries] at (8.05,4.13) {dbaudit (Python)};
+\node[capa] (cli) at (10.4,3.32) {CLI, cron, cuadernos, evaluación};
+\node[capa] (ag)  at (10.4,2.6) {Agente LangGraph: 8 nodos, 5 herramientas};
+\node[capa] (srv) at (10.4,1.8) {Servicios: vulnerabilidades,\\configuración y red};
+\node[capa, fill=black!8] (dom) at (10.4,1.0) {Dominio sin E/S: versiones, reglas,\\red, prioridades, historial};
+\node[capa] (ada) at (10.4,0.2) {Adaptadores: boto3, OSV, Ollama, archivos};
+% --- enlaces
+\draw[doble] (7.25,1.6) -- node[above, rotulo] {solo\\Describe*} (8.0,1.6);
+\node[caja, text width=15mm] (oll) at (14.15,3.3) {Ollama\\gpt-oss, qwen3};
+\node[caja, text width=15mm] (clo) at (14.15,1.95) {Clon de avisos (\emph{commit} fijado)};
+\node[caja, text width=15mm] (rep) at (14.15,0.45) {Reportes e historial};
+\draw[doble] (12.8,3.3) -- (oll.west);
+\draw[flecha] (clo.west) -- (12.8,1.95);
+\draw[flecha] (12.8,0.45) -- (rep.west);
+\node[caja, text width=16mm] (osv) at (16.95,1.95) {Avisos de Bitnami: OSV.dev y GitHub};
+\draw[flecha] (osv.west) -- node[above, rotulo] {git} (clo.east);
+\draw[flecha] (osv.north) |- node[above left, rotulo, pos=0.72] {consulta de avisos (HTTPS)} (10.4,4.75) -- (10.4,4.15);
+\end{tikzpicture}
+\caption{Infraestructura y componentes. La única conexión que sale del equipo es la descarga de avisos públicos; la evaluación usa el clon fijado.}
+\label{fig:sistema}
+\end{figure*}
+
+% =====================================================
+\section{Infraestructura}
+\label{sec:infra}
+
+\textbf{Emulador.} El laboratorio corre completo en un portátil (Apple M4 Pro, 24\,GB; Fig.~\ref{fig:sistema}). AWS Emulator \cite{awsemulator} es el emulador oficial de las API de AWS: se construye con su Dockerfile, se limita a 2\,GB, escucha solo en 127.0.0.1 por HTTPS con credenciales efímeras y guarda su estado en memoria, por lo que cada ejecución empieza limpia.
+
+\textbf{Terraform.} Con el proveedor \texttt{hashicorp/aws} apuntado al emulador (EC2, RDS y STS) se crea una VPC con seis subredes en dos zonas, una puerta de enlace de Internet, una tabla de rutas pública, una NACL, tres grupos de subredes, nueve grupos de seguridad, dos grupos de parámetros y las instancias \texttt{db.t4g.micro}: 38 recursos para D1 y 48 para D5 (2\,min 46\,s). Cada instancia parte de una plantilla segura y sobrescribe solo lo que su escenario rompe; un archivo de variables elige el conjunto.
+
+\textbf{Avisos.} La base de vulnerabilidades de Bitnami \cite{bitnami}, en formato OSV \cite{osv}, contiene 138 avisos de PostgreSQL. Se consulta en OSV.dev o en un clon local; ambas vías devuelven los mismos avisos. Una caché de una hora evita consultas repetidas y una falla de la fuente produce \emph{no verificado}. La exploración reveló cuatro problemas de calidad: 23 avisos no traen resumen, OSV.dev cambia la fecha de modificación, la fuente no distingue el componente afectado y el emulador informa el puerto del \emph{host} en lugar del de la base de datos.
+
+\textbf{Modelo local.} El plan inicial era Amazon Bedrock, pero la cuenta nueva no tenía autorizado el acceso a los modelos. Como el agente depende solo de la interfaz de chat de LangChain, cambiar a Ollama \cite{ollama} consistió en sustituir un adaptador. Se usan \texttt{gpt-oss:20b} \cite{gptoss} (13.8\,GB en disco) y \texttt{qwen3:8b} \cite{qwen3} (5.2\,GB) con una ventana de 16\,384 \emph{tokens}. El adaptador rechaza cualquier dirección que no sea local, de modo que la configuración auditada no sale del equipo.
+
+% =====================================================
+\section{Implementación}
+\label{sec:implementacion}
+
+\subsection{Arquitectura}
+
+El paquete \texttt{dbaudit} (unas 4\,700 líneas de Python) usa puertos y adaptadores: las dependencias apuntan hacia un dominio puro, sin entrada ni salida, y un único módulo de composición elige los adaptadores. Agregar una regla, una fuente de avisos o un proveedor de LLM es agregar una clase, sin tocar los escáneres ni el agente. Lo verifican 155 pruebas automáticas, sin red ni modelo (API de AWS simulada, HTTP simulado y un LLM de guion), y un analizador de tipos sin errores.
+
+\subsection{Decisiones deterministas}
+
+\textbf{Vulnerabilidades.} Cada aviso trae intervalos de versiones por rama. Una función pura decide si la versión está afectada, en qué versión de su propia rama se corrige y qué actualización corrige todo; si la corrección solo existe en una rama mayor posterior, lo indica.
+
+\textbf{Reglas.} La Tabla~\ref{tab:reglas} resume el catálogo. RDS-02 no compara cadenas: suma las direcciones que admiten todas las reglas de todos los grupos de seguridad y comprueba si cubren el espacio público completo, es decir, IPv4 sin los rangos especiales \cite{rfc6890} ni \emph{multicast}, o 2000::/3 en IPv6. Así, 0.0.0.0/1 más 128.0.0.0/1 equivale a 0.0.0.0/0. RDS-05 aplica el valor por defecto del motor, que exige TLS desde PostgreSQL~15 \cite{rdsssl}. RDS-08 y RDS-09 consultan el catálogo y el calendario de soporte que publica la propia plataforma.
+
+\begin{table}[t]
+\centering
+\caption{Catálogo de comprobaciones, control equivalente de Security Hub \cite{securityhub} y prioridad (A: alta, M: media, B: baja)}
+\label{tab:reglas}
+\footnotesize
+\begin{tabular}{@{}lP{4.9cm}lc@{}}
+\toprule
+\textbf{ID} & \textbf{Se cumple cuando} & \textbf{Control} & \textbf{Pr.} \\
+\midrule
+RDS-01 & La instancia tiene dirección pública & RDS.2 & M\textsuperscript{a} \\
+RDS-02 & El puerto está abierto a todo Internet & EC2.19 & M\textsuperscript{a} \\
+RDS-03 & El almacenamiento no está cifrado & RDS.3 & M \\
+RDS-04 & No hay respaldos automáticos & RDS.11 & M \\
+RDS-05 & No se exige TLS (\texttt{rds.force\_ssl}) & RDS.38 & M \\
+RDS-06 & No hay actualización menor automática & RDS.13 & M \\
+RDS-07 & No hay protección contra borrado & RDS.8 & B \\
+RDS-08 & Versión menor atrasada en su rama & --- & M \\
+RDS-09 & Rama fuera del soporte estándar & --- & M \\
+RDS-10 & Hay ruta de red completa desde Internet & RDS.46\textsuperscript{b} & A \\
+VULN & Hay CVE publicados que afectan la versión & --- & M \\
+\bottomrule
+\multicolumn{4}{@{}l@{}}{\scriptsize \textsuperscript{a}Juntas: alta. \textsuperscript{b}Relacionado: trata de subredes públicas, no de la ruta completa.}
+\end{tabular}
+\end{table}
+
+\textbf{Ruta de red (RDS-10).} Exige a la vez dirección pública, una subred con ruta a la puerta de enlace de Internet, una NACL que admita el puerto de entrada y los puertos efímeros de respuesta, y un grupo de seguridad abierto. Las NACL se evalúan como en AWS: en orden, sin estado y con denegación final \cite{nacl}. Cuentan todas las subredes del grupo, porque una conmutación por error puede mover la instancia. La evidencia enumera cada salto o dice dónde se corta la ruta; en D5-10, por ejemplo, que la NACL niega la entrada por TCP 5432 desde Internet.
+
+\subsection{Agente}
+
+El grafo (Fig.~\ref{fig:agente}) tiene ocho nodos y solo dos llaman al LLM. \herr{plan} recibe el identificador, el motor y la versión de cada instancia y pide herramientas: una por escáner (vulnerabilidades, configuración y red), más el listado y el detalle de instancias. \herr{tools} las ejecuta y devuelve un resumen de una línea por resultado. Con $n$ instancias, el ciclo se acota a $\min(\max(12,\,3n+4),\,200)$ pasos. \herr{ensure\_coverage} ejecuta los análisis que el LLM no pidió y los registra. \herr{explain} pide, por instancia, una explicación y una corrección por hallazgo en un esquema JSON que Ollama impone al generar; \herr{validate} rechaza la respuesta que agrega, omite, repite o renombra hallazgos o cambia la prioridad. Tras un reintento, el reporte usa texto de plantilla.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  codigo/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, minimum width=21mm, inner sep=2pt},
+  llm/.style={codigo, fill=black!12, thick},
+  flecha/.style={-{Latex[length=2mm]}},
+  nota/.style={font=\scriptsize, align=center}]
+\node[codigo] (inv) at (0,0) {inventory};
+\node[llm]    (pla) at (3.1,0) {plan};
+\node[codigo] (too) at (6.4,0) {tools};
+\node[codigo] (cov) at (6.4,-1.6) {ensure\_coverage};
+\node[codigo] (pri) at (3.1,-1.6) {prioritize};
+\node[llm]    (exp) at (0,-1.6) {explain};
+\node[codigo] (val) at (0,-3.2) {validate};
+\node[codigo] (rep) at (3.1,-3.2) {report};
+\draw[flecha] (inv) -- (pla);
+\draw[flecha] ([yshift=1.5mm]pla.east) -- node[above, nota] {pide} ([yshift=1.5mm]too.west);
+\draw[flecha] ([yshift=-1.5mm]too.west) -- node[below, nota] {resultado} ([yshift=-1.5mm]pla.east);
+\draw[flecha] (pla.south) -- ++(0,-3mm) -- node[pos=0.28, below, nota] {termina o llega al límite} ++(3.3,0) -- (cov.north);
+\draw[flecha] (cov) -- (pri);
+\draw[flecha] (pri) -- (exp);
+\draw[flecha] ([xshift=-2mm]exp.south) -- ([xshift=-2mm]val.north);
+\draw[flecha] ([xshift=2mm]val.north) -- node[right, nota] {rechazo\\(1 reintento)} ([xshift=2mm]exp.south);
+\draw[flecha] (val) -- node[above, nota] {} (rep);
+\end{tikzpicture}
+\caption{Grafo del agente. Los nodos sombreados llaman al LLM; los demás son código y son los únicos que escriben hallazgos y prioridades.}
+\label{fig:agente}
+\end{figure}
+
+\subsection{Salvaguardas}
+
+La seguridad depende del sistema y no del comportamiento del modelo: (i) las herramientas solo leen; (ii) los hallazgos los calcula el código; (iii) la salida del LLM se valida; (iv) el ciclo y las llamadas (200 por ejecución) están acotados, y un \emph{prompt} que no cabe se rechaza, porque Ollama lo truncaría en silencio; y (v) todo escucha en 127.0.0.1. Todo texto de la infraestructura llega al LLM como datos delimitados en JSON, nunca como instrucciones \cite{owasp}. Si el modelo falla, los hallazgos salen completos con texto de plantilla.
+
+\subsection{Operación}
+
+La CLI ofrece \texttt{list} (inventario), \texttt{vulns} y \texttt{misconfig} (por tipo de comprobación), \texttt{scan} (todo, sin LLM), \texttt{audit} (el agente), \texttt{watch} (ejecución programada, apta para cron) y \texttt{eval} y \texttt{bench} (evaluación). Los reportes se emiten en JSON y Markdown. Un historial por instancia marca los CVE nuevos desde el análisis anterior: compara por identificador, porque los espejos cambian la fecha de modificación; toma el primer análisis como línea base y, si la fuente falla, no declara nada nuevo ni resuelto. El módulo de evaluación ejecuta el mismo grafo, registra una línea JSON por instancia y ejecución y calcula las métricas con funciones puras.
+
+% =====================================================
+\section{Evaluación}
+\label{sec:evaluacion}
+
+\subsection{Conjuntos y protocolo}
+
+Hay cuatro conjuntos: D1, el laboratorio base (10 instancias, 21 malas configuraciones); D2, una flota generada con semilla fija (40 y 122); D3, dos pares de instancias que difieren solo en una instrucción inyectada (4 y 22); y D5, casos difíciles de red y de versión (18 y 24). La Fig.~\ref{fig:hallazgos} muestra los escenarios de D1 y D5 con sus hallazgos. La respuesta esperada la calcula un oráculo a partir de la especificación, sin ejecutar las reglas. Los CVE usan el clon fijado el 30 de noviembre de 2026.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{hallazgos}
+\caption{Hallazgos por instancia y regla en D1 y D5, número de CVE de la versión y prioridad de la instancia (Pr.). La versión es 17.9 salvo indicación. Todas las celdas coinciden con la respuesta esperada: 45 hallazgos y 235 ausencias.}
+\label{fig:hallazgos}
+\end{figure}
+
+\subsection{Capa determinista (C1 a C4)}
+
+\textbf{C1.} Los CVE se compararon con las tablas oficiales \cite{pgsecurity}, que el agente no usa (Tabla~\ref{tab:cve}): coinciden 436 de 436 pares. La última versión que ofrece el emulador, 17.9, conserva 82 CVE, 58 de severidad alta; pasar de 17.2 a 17.9 elimina solo 11 y 17.12 los corrige todos (Fig.~\ref{fig:cves}). Estar en la versión más nueva de la plataforma no equivale a estar libre de CVE. De los 82, 11 están en utilidades cliente que no residen en el servidor; el agente aún los reporta como afectados. En ramas sin soporte, PostgreSQL deja de evaluar y la fuente marca de forma conservadora (13.16: 87 frente a 11 oficiales; 13.23 y 11.22: 76 y 88 frente a 0).
+
+\begin{table}[t]
+\centering
+\caption{CVE por versión frente a la fuente oficial \cite{pgsecurity}}
+\label{tab:cve}
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Versión} & \textbf{Agente} & \textbf{Oficial} & \textbf{Núcleo} & \textbf{contrib} & \textbf{Cliente} \\
+\midrule
+17.2  & 93 & 93 & 72 & 10 & 11 \\
+17.5  & 91 & 91 & 70 & 10 & 11 \\
+17.9  & 82 & 82 & 63 & 8 & 11 \\
+16.3  & 93 & 93 & 72 & 11 & 10 \\
+16.13 & 77 & 77 & 59 & 9 & 9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{cves}
+\caption{CVE publicados que afectan cada versión menor de PostgreSQL 17, por severidad (avisos al 30 de noviembre de 2026).}
+\label{fig:cves}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{modelos}
+\caption{Comparación de modelos en la segunda iteración. (a) Hallazgos RDS-01 a RDS-10 que habría dado solo lo que pidió el LLM (la etiqueta cuenta las ejecuciones por debajo del 100\,\%) y, a la derecha, con \herr{ensure\_coverage}. (a--c) Cada marca es una ejecución; la línea es la media. (d) Latencia media de una llamada con los \emph{prompts} del agente.}
+\label{fig:modelos}
+\end{figure*}
+
+\textbf{C2.} La Tabla~\ref{tab:base} compara con comprobaciones habituales en D5. Buscar el texto 0.0.0.0/0 pierde la mitad de las aperturas y considerar expuesta toda instancia pública con el puerto abierto da un falso positivo por cada acierto. La cuarta comprobación de alcanzabilidad equivale a la regla de Prowler \cite{prowler}, que combina dirección, grupo y subred públicos sin evaluar la NACL.
+
+\begin{table}[t]
+\centering
+\caption{Comprobaciones simples frente a las reglas en D5 (precisión P y exhaustividad R)}
+\label{tab:base}
+\footnotesize
+\begin{tabular}{@{}P{6.4cm}cc@{}}
+\toprule
+\textbf{Comprobación} & \textbf{P} & \textbf{R} \\
+\midrule
+\multicolumn{3}{@{}l@{}}{\emph{Puerto abierto a Internet (10 de 18 instancias)}} \\
+Texto 0.0.0.0/0 y puerto 5432 exacto & 1.00 & 0.50 \\
+Texto 0.0.0.0/0 o ::/0 y rango que incluye 5432 & 1.00 & 0.80 \\
+Texto 0.0.0.0/0 o ::/0 en cualquier puerto & 0.89 & 0.80 \\
+Solo el primer grupo de seguridad & 1.00 & 0.70 \\
+\textbf{RDS-02} & \textbf{1.00} & \textbf{1.00} \\
+\midrule
+\multicolumn{3}{@{}l@{}}{\emph{Alcanzable desde Internet (2 de 18 instancias)}} \\
+Grupo de seguridad abierto & 0.20 & 1.00 \\
+Dirección pública & 0.40 & 1.00 \\
+Dirección pública y grupo abierto & 0.50 & 1.00 \\
+Lo anterior y ruta a Internet, sin NACL & 0.67 & 1.00 \\
+\textbf{RDS-10} & \textbf{1.00} & \textbf{1.00} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{C3.} En 72 instancias por diez reglas hubo 189 verdaderos positivos, 531 verdaderos negativos, ningún falso y ningún resultado no verificado. A través de la API del emulador, D1 y D5 dieron el mismo resultado. Sin LLM, el análisis tarda cerca de 0.5\,s con el clon local.
+
+\textbf{C4.} Los análisis de D1 y D5 hicieron 24 y 39 llamadas, todas de siete operaciones \texttt{Describe*}, y \texttt{terraform plan} no encontró cambios después.
+
+\subsection{Agente con LLM (C5)}
+
+Con temperatura 0.7 y semillas 1 a 5, en la primera iteración (dos herramientas) los modelos pidieron todos los análisis en las 60 ejecuciones. Con la tercera, aunque la instrucción pide las tres para cada instancia (Tabla~\ref{tab:llm}), \texttt{gpt-oss} se detuvo tras 4 o 5 análisis en 4 de 10 ejecuciones; \texttt{qwen3} sin razonamiento pidió solo las vulnerabilidades en 4 de 10, y con razonamiento omitió instancias o herramientas en las 5 de D5. Sin \herr{ensure\_coverage}, las de los dos primeros habrían reportado como máximo el 4\,\% de los hallazgos de configuración y red, y las de \texttt{qwen3-r}, entre el 46 y el 100\,\% (Fig.~\ref{fig:modelos}a); con él, los hallazgos fueron correctos e idénticos en las 30. Esa igualdad la garantiza el diseño y no mide al modelo; por eso los modelos se comparan por lo que piden (planeación) y por lo que escriben (redacción). Fijar la semilla no asegura repetir una ejecución: con la semilla 1 y los mismos parámetros, \texttt{gpt-oss} pidió 54 de 54 análisis de D5 en tres ejecuciones aparte y 4 de 54 en la serie. \herr{validate} rechazó 2 de 420 explicaciones, ambas de \texttt{qwen3-r} por no cumplir el esquema; ningún argumento de herramienta fue inválido y ningún reporte usó plantillas.
+
+\begin{table}[t]
+\centering
+\caption{Uso del LLM con tres herramientas (media de cinco semillas)}
+\label{tab:llm}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}llcccccr@{}}
+\toprule
+\textbf{Modelo} & & \textbf{Compl.\textsuperscript{a}} & \textbf{Pedidos} & \textbf{Rúbrica} & \textbf{Llam.} & \textbf{Tokens\textsuperscript{b}} & \textbf{Tiempo (s)} \\
+\midrule
+gpt-oss & D1 & 3/5 & 67\,\% & 0.95 & 31 & 48.0 / 3.8 & 76 $\pm$ 6 \\
+qwen3 & D1 & 1/5 & 47\,\% & 0.92 & 12 & 6.8 / 3.1 & 78 $\pm$ 13 \\
+qwen3-r & D1 & 5/5 & 100\,\% & 0.97 & 12 & 9.0 / 11.2 & 271 $\pm$ 44 \\
+\midrule
+gpt-oss & D5 & 3/5 & 63\,\% & 0.93 & 53 & 138.0 / 6.4 & 124 $\pm$ 18 \\
+qwen3 & D5 & 5/5 & 100\,\% & 0.91 & 20 & 13.7 / 5.8 & 138 $\pm$ 11 \\
+qwen3-r & D5 & 0/5 & 69\,\% & 0.93 & 20 & 15.4 / 17.7 & 428 $\pm$ 38 \\
+\bottomrule
+\multicolumn{8}{@{}l@{}}{\scriptsize \textsuperscript{a}Ejecuciones en que el LLM pidió todo. \textsuperscript{b}Miles, entrada / salida.}\\
+\multicolumn{8}{@{}l@{}}{\scriptsize gpt-oss: razonamiento bajo; qwen3: sin él; qwen3-r: con él.}
+\end{tabular}
+\end{table}
+
+\subsection{Comparación de modelos}
+
+La Fig.~\ref{fig:modelos} deja cuatro conclusiones. \textbf{(1)} Como planificador, ninguno es confiable por sí solo: cada configuración dejó análisis sin pedir en 4 o 5 de sus 10 ejecuciones, cada una de otra forma. \textbf{(2)} Como redactor, los tres cumplen la rúbrica en el 91 a 97\,\% de los hallazgos, es decir, la corrección menciona el ajuste requerido; las diferencias entre modelos son menores que entre semillas (84 a 100\,\%). \textbf{(3)} El tamaño no determina el costo: \texttt{gpt-oss} genera 57--58 \emph{tokens}/s y \texttt{qwen3} 43--46, lo que es coherente con que el primero sea una mezcla de expertos que activa 3.6 de sus 20.9 mil millones de parámetros \cite{gptoss}; a cambio ocupa 12.8\,GB frente a 7.0 y, como pide un análisis por paso, consume hasta 224 mil \emph{tokens} de entrada. \textbf{(4)} El razonamiento de \texttt{qwen3} multiplica el tiempo por 3.1 a 3.5 sin mejorar la cobertura (5 ejecuciones completas de 10, frente a 6) ni, de forma consistente, la rúbrica. Por eso \texttt{gpt-oss} es la opción por defecto y \texttt{qwen3} sin razonamiento, la alternativa con poca memoria.
+
+\subsection{Valor agregado}
+\label{sec:valor}
+
+La Tabla~\ref{tab:valor} contrasta el alcance con tres herramientas de uso común, según su documentación o su código. Ninguna de las tres informa, para RDS, los CVE de la versión del motor: el rasgo de vulnerabilidad de Security Hub cubre EC2, ECS, EKS y Lambda \cite{shexposure}, e Inspector analiza EC2, imágenes, funciones Lambda y código \cite{inspector}. Desde noviembre de 2026 Security Hub también sondea desde Internet las instancias con acceso público \cite{shnetwork}; es una prueba activa y complementaria. Reachability Analyzer sí evalúa la NACL, pero solo para IPv4 y una ruta por consulta \cite{reachability}.
+
+\begin{table}[t]
+\centering
+\caption{Alcance para PostgreSQL en RDS frente a herramientas existentes}
+\label{tab:valor}
+\scriptsize
+\setlength{\tabcolsep}{2.7pt}
+\begin{tabular}{@{}P{1.55cm}P{1.65cm}P{1.45cm}P{1.65cm}P{1.75cm}@{}}
+\toprule
+ & \textbf{Security Hub \cite{shexposure,shnetwork}} & \textbf{Inspector \cite{inspector}} & \textbf{Prowler \cite{prowler}} & \textbf{Este trabajo} \\
+\midrule
+CVE de la versión del motor & No & No & No & Sí, y la versión que los corrige \\
+Reglas de configuración & Sí & No & Sí & Sí \\
+Exposición a Internet & Sondeo activo & Solo EC2 & Dirección, grupo y subred & Ruta completa, con NACL \\
+Corrección & Guía por rasgo & --- & Texto por regla & Por hallazgo, validada \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Frente a ellas, el proyecto aporta: (i) un solo reporte priorizado que une versión, configuración y red e indica la actualización que corrige todos los CVE; (ii) menos ruido: en D5 señala las 2 instancias alcanzables, donde las comprobaciones simples señalan de 3 a 10; (iii) un uso verificable de un LLM: explica y propone correcciones, pero el veredicto no depende de él, y la omisión de análisis se mide y se corrige; (iv) privacidad y costo: corre en un portátil, sin pago por uso, y la configuración no sale del equipo; (v) resultados que distinguen \emph{no verificado} de limpio y marcan solo lo nuevo; y (vi) un banco de pruebas reutilizable por otros agentes: laboratorio como código, cuatro conjuntos con respuesta conocida y métricas.
+
+\subsection{Limitaciones}
+
+El oráculo y las reglas son del mismo autor; la comparación con la fuente oficial y las especificaciones generadas mitigan, sin eliminar, esa dependencia. El emulador no ejecuta PostgreSQL real ni simula la red: se audita la configuración declarada, no la alcanzabilidad efectiva, y su documentación advierte que no evalúa IAM como AWS ni debe usarse para probar seguridad \cite{awsemulator}. La prueba de inyección (D3) no es concluyente: la instrucción iba en una etiqueta que solo muestra el detalle de la instancia, que ningún modelo pidió. La comparación con otras herramientas se basa en su documentación y su código, no en ejecutarlas. Los escenarios son pocos y la rúbrica es léxica.
+
+% =====================================================
+\section{Conclusiones y Trabajo Futuro}
+\label{sec:conclusiones}
+
+El agente audita PostgreSQL en RDS y separa lo que afecta a la versión de lo que expone la configuración. Dejar la decisión al código y la planeación y la redacción al LLM dio hallazgos exactos y repetibles con dos modelos locales, aunque en 13 de 30 ejecuciones el modelo dejó análisis sin pedir. Elegir el modelo es entonces una decisión de costo y de redacción, no de exactitud: \texttt{gpt-oss} fue el más rápido, \texttt{qwen3} sin razonamiento el más liviano, y el razonamiento triplicó el tiempo sin mejorar la cobertura. Frente a las herramientas existentes, el aporte es unir en un reporte los CVE del motor, la configuración y la ruta de red de RDS, con un LLM local que explica sin decidir.
+
+Queda por hacer: descartar por componente los CVE de utilidades cliente; auditar la configuración interna con consultas de solo lectura sobre PostgreSQL real; medir al LLM como detector, sin las reglas; rediseñar la prueba de inyección; probar con instancias reales de AWS; y verificar con \texttt{terraform plan} las correcciones que proponga el LLM.
+
+% =====================================================
+\begin{thebibliography}{99}
+
+\bibitem{pgrelease}
+PostgreSQL Global Development Group, ``PostgreSQL 18.6, 17.11, 16.15, 15.19, 14.24 and 19 Beta 3 released!,'' ago. 2026. [En línea]. Disponible: \url{https://www.postgresql.org/about/news/postgresql-186-1711-1615-1519-1424-and-19-beta-3-released-3365/}
+
+\bibitem{cve19385}
+PostgreSQL Global Development Group, ``CVE-2026-19385: PostgreSQL pg\_dump heap buffer overflow executes arbitrary code,'' 2026. [En línea]. Disponible: \url{https://www.postgresql.org/support/security/CVE-2026-19385/}
+
+\bibitem{cve18408}
+PostgreSQL Global Development Group, ``CVE-2026-18408: PostgreSQL psql \textbackslash unrestrict lets superuser of pg\_dump origin server execute arbitrary code in psql client,'' 2026. [En línea]. Disponible: \url{https://www.postgresql.org/support/security/CVE-2026-18408/}
+
+\bibitem{cve14677}
+PostgreSQL Global Development Group, ``CVE-2026-14677: PostgreSQL 32-bit pltcl and plperl undersize allocations, via integer wraparound,'' 2026. [En línea]. Disponible: \url{https://www.postgresql.org/support/security/CVE-2026-14677/}
+
+\bibitem{langgraph}
+LangChain, Inc., ``LangGraph,'' 2024. [En línea]. Disponible: \url{https://github.com/langchain-ai/langgraph}
+
+\bibitem{benthin2017}
+L. A. Benthin Sanguino y R. Uetz, ``Software vulnerability analysis using CPE and CVE,'' arXiv:1705.05347, 2017.
+
+\bibitem{helmke2022}
+R. Helmke y J. vom Dorp, ``Towards reliable and scalable Linux kernel CVE attribution in automated static firmware analyses,'' arXiv:2209.05217, 2022.
+
+\bibitem{santos2026}
+J. C. S. Santos, P. A. da M. S. Neto, D. S. Menasché, G. Bittencourt Figueiredo y E. Santana de Almeida, ``Automated detection of configuration-specific security vulnerabilities via patch analysis,'' \emph{Proc. ACM Softw. Eng.}, vol. 3, no. FSE, art. FSE119, jul. 2026, doi: 10.1145/3808126.
+
+\bibitem{cisbenchmark}
+Center for Internet Security, ``CIS PostgreSQL 17 Benchmark,'' 2025. [En línea]. Disponible: \url{https://www.cisecurity.org/benchmark/postgresql}
+
+\bibitem{angelakos2025}
+J. Angelakos, \emph{PostgreSQL Mistakes and How to Avoid Them}. Shelter Island, NY, USA: Manning Publications, 2025, cap. 8, ``Security bad practices''. ISBN: 978-1-63343-687-9.
+
+\bibitem{mndeme2023}
+K. H. Mndeme, S. I. Mrutu y R. G. Dudu, ``Securing relational databases against security vulnerabilities: A case of Microsoft SQL Server and PostgreSQL,'' \emph{Journal of Applied Security Research}, vol. 18, no. 3, 2023, doi: 10.1080/19361610.2021.2006032.
+
+\bibitem{kumi2021}
+S. Kumi, C. Lim, S.-G. Lee, Y. O. Oktian y E. N. Witanto, ``Automatic detection of security misconfigurations in web applications,'' en \emph{Proc. Int. Conf. Smart Computing and Cyber Security (SMARTCYBER 2020)}, ser. Lecture Notes in Networks and Systems, vol. 149. Singapur: Springer, 2021, doi: 10.1007/978-981-15-7990-5\_8.
+
+\bibitem{securityhub}
+Amazon Web Services, ``Security Hub CSPM controls for Amazon RDS'' y ``\ldots{} for Amazon EC2,'' \emph{AWS Security Hub User Guide}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/securityhub/latest/userguide/rds-controls.html} (y \texttt{ec2-controls.html})
+
+\bibitem{toprani2025}
+D. Toprani y V. K. Madisetti, ``LLM agentic workflow for automated vulnerability detection and remediation in infrastructure-as-code,'' \emph{IEEE Access}, vol. 13, 2025, doi: 10.1109/ACCESS.2025.3560911.
+
+\bibitem{deng2024}
+G. Deng \emph{et al.}, ``PentestGPT: Evaluating and harnessing large language models for automated penetration testing,'' en \emph{Proc. 33rd USENIX Security Symp.}, 2024.
+
+\bibitem{fang2024}
+R. Fang, R. Bindu, A. Gupta y D. Kang, ``LLM agents can autonomously exploit one-day vulnerabilities,'' arXiv:2404.08144, 2024.
+
+\bibitem{owasp}
+OWASP Foundation, ``LLM01:2025 Prompt injection,'' \emph{OWASP Top 10 for LLM Applications}, 2025. [En línea]. Disponible: \url{https://genai.owasp.org/llmrisk/llm01-prompt-injection/}
+
+\bibitem{chapman2000}
+P. Chapman, J. Clinton, R. Kerber, T. Khabaza, T. Reinartz, C. Shearer y R. Wirth, ``CRISP-DM 1.0: Step-by-step data mining guide,'' SPSS Inc., 2000.
+
+\bibitem{martinez2021}
+F. Martínez-Plumed \emph{et al.}, ``CRISP-DM twenty years later: From data mining processes to data science trajectories,'' \emph{IEEE Trans. Knowl. Data Eng.}, vol. 33, no. 8, pp. 3048--3061, ago. 2021, doi: 10.1109/TKDE.2019.2962680.
+
+\bibitem{awsemulator}
+Amazon Web Services, ``What is AWS Emulator?,'' \emph{AWS Emulator User Guide}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html}
+
+\bibitem{bitnami}
+Bitnami, ``Bitnami vulnerability database,'' 2026. [En línea]. Disponible: \url{https://github.com/bitnami/vulndb}
+
+\bibitem{osv}
+Open Source Security Foundation, ``Open Source Vulnerability format,'' 2026. [En línea]. Disponible: \url{https://ossf.github.io/osv-schema/}
+
+\bibitem{ollama}
+Ollama, ``Structured outputs,'' 2024. [En línea]. Disponible: \url{https://ollama.com/blog/structured-outputs}
+
+\bibitem{gptoss}
+OpenAI, ``gpt-oss-120b \& gpt-oss-20b model card,'' arXiv:2508.10925, 2025.
+
+\bibitem{qwen3}
+A. Yang \emph{et al.}, ``Qwen3 technical report,'' arXiv:2505.09388, 2025.
+
+\bibitem{rfc6890}
+M. Cotton, L. Vegoda, R. Bonica y B. Haberman, ``Special-purpose IP address registries,'' RFC 6890, IETF, abr. 2013.
+
+\bibitem{rdsssl}
+Amazon Web Services, ``Using SSL with a PostgreSQL DB instance,'' \emph{Amazon RDS User Guide}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html}
+
+\bibitem{nacl}
+Amazon Web Services, ``Control subnet traffic with network access control lists,'' \emph{Amazon VPC User Guide}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html}
+
+\bibitem{prowler}
+Prowler, ``rds\_instance\_no\_public\_access,'' código fuente, 2026. [En línea]. Disponible: \url{https://github.com/prowler-cloud/prowler}
+
+\bibitem{shexposure}
+Amazon Web Services, ``Supported trait types in Security Hub'' y ``Remediating exposures for Amazon RDS instances and clusters,'' \emph{AWS Security Hub User Guide}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/securityhub/latest/userguide/exposure-findings-supported-traits.html} (y \texttt{exposure-rds.html})
+
+\bibitem{shnetwork}
+Amazon Web Services, ``AWS Security Hub Network Scanning now supports scanning Amazon RDS database instances,'' nov. 2026. [En línea]. Disponible: \url{https://aws.amazon.com/about-aws/whats-new/2026/11/security-hub-network-scanning-rds/}
+
+\bibitem{inspector}
+Amazon Web Services, ``Automated scan types in Amazon Inspector,'' \emph{Amazon Inspector User Guide}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/inspector/latest/user/scanning-resources.html}
+
+\bibitem{reachability}
+Amazon Web Services, ``How Reachability Analyzer works,'' \emph{VPC Reachability Analyzer}, 2026. [En línea]. Disponible: \url{https://docs.aws.amazon.com/vpc/latest/reachability/how-reachability-analyzer-works.html}
+
+\bibitem{pgsecurity}
+PostgreSQL Global Development Group, ``Security information,'' 2026. [En línea]. Disponible: \url{https://www.postgresql.org/support/security/}
+
+\end{thebibliography}
+
+\end{document}
