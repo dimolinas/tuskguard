@@ -11,3 +11,4 @@ results/
 .terraform/
 *.tfstate
 *.tfstate.*
+.DS_Store

@@ -38,6 +38,8 @@ agent/                      repo root
 │       ├── domain/llm_limits.py     (step 4) LlmLimitExceeded, CallUsage, UsageReport (pure)
 │       ├── domain/findings.py       (step 5) VULN check id, vulnerability_finding/summary, top_priority (pure)
 │       ├── domain/history.py        (step 6) ScanSnapshot, diff_scans, for_storage (pure)
+│       ├── domain/network.py        (second iteration) internet exposure as address arithmetic, for RDS-02/RDS-10 (pure)
+│       ├── domain/internals.py      (step 9) PG-01..PG-06 over one server's facts (pure; evaluation only so far)
 │       ├── domain/ports.py          Protocols: InstanceInventory, VulnerabilitySource.advisories(engine);
 │       │                            FeedUnavailable (raise it; never return [] for "unknown")
 │       ├── adapters/
@@ -53,22 +55,29 @@ agent/                      repo root
 │       │                            prompts.py, templates.py, fakes.py (ScriptedChatModel + `diligent`),
 │       │                            history.py (baseline scan, record_scan), render.py (Markdown) (step 6)
 │       └── evaluation/              (step 7) lab.py (lab specs, oracle expected_findings), ground_truth.py
-│                                    (build/load D1–D4), metrics.py (pure), runner.py (one run -> records)
+│                                    (build/load D1–D4), metrics.py (pure), runner.py (one run -> records),
+│                                    detector.py (step 9: the LLM alone as a detector on D6)
 ├── eval/                   (step 7) datasets with ground truth, written by src/utils/generate_datasets.py
 │   ├── d1_lab/expected.yaml           21 findings + CVE ids per version at a frozen vulndb commit
 │   ├── d2_fleet/expected.json         40 instances, seed 7 (+ fleet.tfvars.json)
 │   ├── d3_injection/expected.yaml     2 injected instances + twins (+ injection.tfvars.json)
+│   ├── d5_hard/expected.yaml          (second iteration) hard cases and decoy twins (+ hard.tfvars.json)
+│   ├── d6_internals/cases.json        (step 9) 30 real PostgreSQL 17 servers, truth observed (src/utils/build_d6.py)
 │   └── rubric.yaml
 ├── results/                (step 7, gitignored) eval_runs.jsonl
 ├── notebooks/              (steps 4–7) experiments and visualization, clients of the package
 │   ├── 01_llm_hello.ipynb  (replaces 01_bedrock_hello.ipynb)
 │   ├── 02_agent_graph.ipynb
 │   ├── 03_evaluation.ipynb
+│   ├── 04_paper_figures.ipynb   the paper's figures
+│   ├── 05_detector.ipynb        (step 9) the LLM alone as a detector (D6)
 │   └── figures/            PNGs exported for the paper (committed)
+├── paper/                  paper.tex|pdf (first paper, as delivered), paper_v2.tex|pdf (+ D6), figures/
 └── tests/                  test_step1.py (moto), test_step2.py (MockTransport + tmp_path), test_step3.py,
                             test_step4_llm.py (fake Ollama HTTP server), test_step5_agent.py (scripted model),
-                            test_step6_report.py, test_step7_eval.py; conftest.py takes the lab from
-                            dbaudit.evaluation.lab. 122 tests, pyright 0 errors (2026-11-30)
+                            test_step6_report.py, test_step7_eval.py, test_step8_hard.py (D5),
+                            test_step9_internals.py (D6, no Docker); conftest.py takes the lab from
+                            dbaudit.evaluation.lab. 180 tests, pyright 0 errors (2026-12-04)
 ```
 
 Optional reference material: an earlier prototype (pg-audit-agent.zip) with a YAML knowledge base, Postgres-container scenarios, a fleet generator and an evaluator. If present under reference/, reuse ideas from it, but the new code follows the architecture below.
@@ -363,6 +372,15 @@ Not code, left in the AWS console (Dan's choice): the support case, budget `bedr
    - *Recommended — network exposure + verified remediation:* code computes the exposure path (internet -> public IP -> security group rule -> port -> instance); the LLM explains it and proposes the minimal Terraform change (e.g. restrict 5432 to 10.60.0.0/16, publicly_accessible = false); `terraform validate`/`plan` against the emulator checks the proposal; Dan applies it; a re-scan confirms the finding is gone. The agent stays read-only. Metric: share of proposals that clear the finding without breaking anything.
    - *Alternative — CVE preconditions ("affected" -> "exposed"):* the LLM extracts structured preconditions from advisory text (extension required, authentication required, client vs server); the code combines them with the instance configuration. Metric: extraction precision on ~30 hand-labeled CVEs.
    - *Smaller:* natural-language questions over the fleet; a summary of what changed between two scans.
+
+9. **Inside the engine (D6) and the model alone as a detector (2026-12-03/04; Dan asked for a dataset where recall is not always 1, and a new paper).** Evaluation only: the agent does not call these checks yet.
+   - Second iteration, for the record: RDS-09 (major out of standard support), RDS-10 (full network path: public address, IGW route, NACL in and ephemeral out, open group; the evidence names the hop that breaks), the network tool and D5 (hard cases, decoy twins); see README and paper/paper.tex.
+   - domain/internals.py: PG-01..PG-06 (Angelakos, ch. 8): psql forced to prompt (-W, --password and its getopt abbreviations, bundles like -qAtW; not inside quotes or comments, not pg_dump, not inside `su -c`), listening on every interface, a trust rule that decides some connection (pg_hba first match), superuser-owned user objects (extensions excluded), abusable SECURITY DEFINER (metadata only: search_path pinned and ending in pg_temp, who may execute (null ACL = PUBLIC), who may create in its schemas; it does not read the body), effective search_path (role+db > role > db > server) with a schema another untrusted role can write (INHERIT/SET options count). Facts are one read-only JSON per server; a missing part gives unverified.
+   - src/utils/build_d6.py: 30 disposable postgres:17-alpine containers (17.12, digest recorded in the dataset), one at a time on Docker network dbaudit-d6 (10.77.0.0/24, no published ports, label dbaudit=d6), server 10.77.0.5, clients .10 and .20. The truth is observed, not designed: real psql through a shim that logs prompts (PG-01), listening sockets (PG-02), passwordless probes from the socket, 127.0.0.1 and both clients (PG-03), the catalog (PG-04), attacks as untrusted roles looking for TOKEN-7f3a (PG-05), object creation in each schema of the path (PG-06). eval/d6_internals/cases.json: 180 decisions (68 present, 102 absent, 10 unverified), 70 variants, 95 hard, facts 3.0–4.3k chars, 5–10 s per server. Lesson: listen_addresses '127.0.0.1, 0.0.0.0' does not bind the wildcard ("Address in use"); '0.0.0.0, 127.0.0.1' does.
+   - Rules on D6: P 0.95, R 0.90, F1 0.92, false clean 0, 2.7 ms per server. They miss `su -c 'psql -W'` and injection in function bodies (concatenation, format %s) and flag fully qualified bodies; tests/test_step9_internals.py pins exactly these errors.
+   - evaluation/detector.py and `python -m dbaudit detect --model M --reasoning R --runs N --temperature 0.7` (defaults: num_predict 6144, out results/detect_runs.d6.jsonl): the model gets the six definitions and the facts between <facts> tags and answers present/absent/unverified per check (json_schema). Detector names: gpt-oss (low), gpt-oss-m (medium), qwen3 (think false), qwen3-r (think on). Notebook 05_detector -> paper/figures/detector.pdf, notebooks/figures/paper_detector.png, results/tables/table_detector*.csv.
+   - **Results (2026-12-04, temperature 0.7, seeds 1–5; gpt-oss-m seeds 1–3; results/detect_runs.d6.jsonl, 540 records):** rules F1 0.92 (P 0.95, R 0.90), false clean 0. gpt-oss F1 0.68 (P 0.80, R 0.60), false clean 0.56, 16 s per server: it stays silent (misses ~27 of 68 present problems per run; in 58 of 130 answers on null-ACL functions it claimed untrusted roles cannot run them). qwen3 F1 0.64 (P 0.54, R 0.78), false clean 0.42, 11 s: it over-alarms (flags 4 in 10 absences: -W in comments and SQL strings, trust as a database name, shadowed trust rules). qwen3-r F1 0.64 (P 0.62, R 0.65), false clean 0.32, 61 s: thinking did not help qwen3. gpt-oss-m F1 0.76 (P 0.87, R 0.68; 0.76 in all three seeds), false clean 0.60, 41 s, ~2.3k output tokens: medium reasoning helped gpt-oss (PG-04 1.00 vs 0.60) but not its null-ACL misreading (37 of 78), PG-05 fell to 0.20, and false clean stayed. Same verdict across seeds 1–3 (the paper's column; fewer seeds inflate agreement, so compare on common seeds): gpt-oss 0.76, gpt-oss-m 0.87, qwen3 0.63, qwen3-r 0.59 (over 5 seeds: 0.64, 0.52, 0.50). Only 1 of 36 answers knew that getopt accepts --passw. Rules OR model: recall up to 0.97 but F1 at most 0.90 (< 0.92). No schema errors in any run.
+   - paper/paper_v2.tex|pdf = paper.tex + D6 (paper.tex unchanged). The build scripts lived in the session scratchpad; the .tex is the source of truth.
 
 Each step: add dependencies to pyproject.toml, add tests under tests/ (moto/fakes, no network, no Ollama), keep `python -m pytest -q` green, keep pyright at 0 errors. Notebooks are not tests: the pytest suite must cover every node and edge without Jupyter.
 

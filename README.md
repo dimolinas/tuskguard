@@ -11,7 +11,7 @@
 
 ```mermaid
 flowchart LR
-  E[(AWS Emulator<br/>10 RDS instances)] --> S[Scanners<br/>CVEs · RDS-01…08]
+  E[(AWS Emulator<br/>RDS · VPC · ACLs)] --> S[Scanners<br/>CVEs · RDS-01…09 · network path]
   F[(OSV.dev / vulndb)] --> S
   S --> R[Findings<br/>decided by code]
   L{{Local LLM<br/>gpt-oss · qwen3}} -. chooses tools · explains .-> R
@@ -20,6 +20,8 @@ flowchart LR
 
 The LLM picks which checks to run and writes the explanations. It never adds, drops or changes a
 finding: every answer is validated against the scanners' results, and the scans it skips run anyway.
+Asked to judge the same facts on its own, a local model reached F1 0.64–0.76, against 0.92 for the
+rules ([Results](#results)).
 
 ## Architecture
 
@@ -46,7 +48,7 @@ flowchart TB
 
   subgraph domain["domain/ · pure, no I/O"]
     direction LR
-    core["models · rules RDS-01…08<br/>matching · findings · history"]
+    core["models · rules RDS-01…10<br/>network · matching · findings · history"]
     ports["ports · Protocols"]
   end
 
@@ -103,6 +105,38 @@ Purple nodes call the LLM; green nodes are code and decide every finding. The pl
 bounded (2 × instances + 4 steps), and if the model is refused or down the run still completes
 with template text.
 
+## Results
+
+Measured on an Apple M4 Pro with 24 GB. Method and every table: [`paper/paper_v2.pdf`](paper/paper_v2.pdf)
+(Spanish, IEEE format); [`paper/paper.pdf`](paper/paper.pdf) is the first version, without D6.
+
+- **The RDS rules are exact.** Over 72 instances (the lab, a generated fleet of 40, the injection pairs and
+  D5's hard cases) and 10 rules there were no false positives or false negatives, and the CVEs match all 436
+  version–CVE pairs in PostgreSQL's official tables. On D5, simpler checks miss open ports (recall
+  0.50–0.80) or flag unreachable instances (precision 0.20–0.67); RDS-02 and RDS-10 score 1.00 on both.
+- **The LLM is not a reliable planner.** gpt-oss:20b and qwen3:8b left scans unrequested in 13 of 30 runs;
+  `ensure_coverage` ran them, so the findings were right in all 30. The choice of model is about speed,
+  memory and wording: gpt-oss is the default (57–58 tokens/s, 12.8 GB), qwen3 without thinking the
+  low-memory option (43–46 tokens/s, 7.0 GB), and thinking made qwen3 3–3.5× slower without better coverage.
+- **The LLM is a worse detector.** On D6 the model alone judges the same facts as the rules:
+
+| Detector | Precision | Recall | F1 | False clean¹ | Same verdict² | s / server |
+|---|---:|---:|---:|---:|---:|---:|
+| Rules (code) | 0.95 | 0.90 | 0.92 | 0.00 | 1.00 | < 0.01 |
+| gpt-oss:20b, reasoning low | 0.80 | 0.60 | 0.68 | 0.56 | 0.76 | 16 |
+| gpt-oss:20b, reasoning medium³ | 0.87 | 0.68 | 0.76 | 0.60 | 0.87 | 41 |
+| qwen3:8b, thinking off | 0.54 | 0.78 | 0.64 | 0.42 | 0.63 | 11 |
+| qwen3:8b, thinking on | 0.62 | 0.65 | 0.64 | 0.32 | 0.59 | 61 |
+
+<sub>Mean of seeds 1–5 at temperature 0.7 (³ seeds 1–3); the positive class is *present*. ¹ Share of the
+decisions the facts could not settle (10 of 180) that the detector called clean; the rules answer
+*unverified*. ² Share of decisions with the same verdict in seeds 1–3.</sub>
+
+gpt-oss stays silent (it missed about 27 of the 68 present problems per run) and qwen3 raises false alarms
+(4 in 10 absences); more reasoning helped gpt-oss, not qwen3. The rules err only where they cannot see,
+`psql -W` inside `su -c` and function bodies, and [`tests/test_step9_internals.py`](tests/test_step9_internals.py)
+pins exactly those errors. Hence the design: the LLM chooses and explains, the code decides.
+
 ## Quick start
 
 > macOS on Apple silicon, 24 GB RAM · Docker Desktop · Terraform ≥ 1.6 · Python 3.12 · Ollama
@@ -152,11 +186,13 @@ python -m dbaudit audit --markdown report.md
 |---|---|
 | `dbaudit list` | Instances the inventory sees |
 | `dbaudit vulns [--list]` | Published CVEs per instance |
-| `dbaudit misconfig [--list]` | Rules RDS-01 … RDS-08 per instance |
-| `dbaudit scan` | Both scanners, no LLM |
+| `dbaudit misconfig [--list]` | Rules RDS-01 … RDS-10 per instance (RDS-10: path from the internet) |
+| `dbaudit scan` | Every scanner, no LLM |
 | `dbaudit audit` | The agent on the local model |
 | `dbaudit watch --once` | Flags CVEs new since the last scan |
 | `dbaudit eval --dataset d1` | Evaluation runs |
+| `dbaudit detect` | The model alone judging D6's facts (evaluation only) |
+| `dbaudit bench` | Inference speed of a model on the agent's prompts |
 
 Run them as `python -m dbaudit …`. Reports and the scan history go to `reports/`.
 
@@ -174,7 +210,7 @@ Run them as `python -m dbaudit …`. Reports and the scan history go to `reports
 <summary><b>Tests</b></summary>
 
 ```sh
-python -m pytest -q      # no emulator, no model, no network
+python -m pytest -q      # 180 tests: no emulator, model, network or Docker
 pyright
 ```
 </details>
@@ -187,7 +223,8 @@ pip install -e ".[dev,notebook]"
 python -m ipykernel install --user --name dbaudit --display-name "dbaudit (.venv)"
 ```
 
-`01_llm_hello` model hello world · `02_agent_graph` the graph, offline by default · `03_evaluation` paper tables
+`01_llm_hello` model hello world · `02_agent_graph` the graph, offline by default · `03_evaluation` paper tables ·
+`04_paper_figures` the paper's figures · `05_detector` the model alone as a detector (D6)
 
 Pick the **dbaudit (.venv)** kernel and run from the top (*Restart & Run All*): the first cells
 define the flags and imports the others use.
@@ -202,19 +239,40 @@ git -C vulndb sparse-checkout set data/postgresql
 
 python -m dbaudit eval --dataset d1 --fake --runs 1                                   # pipeline check
 python -m dbaudit eval --dataset d1 --model gpt-oss:20b --runs 5 --temperature 0.7 [--no-coverage]
+python -m dbaudit bench --model gpt-oss:20b --runs 5                                  # tokens/s, load time, memory
 ```
 
-Repeat for `d3` and `qwen3:8b`, then open `03_evaluation`. Datasets live in `eval/`
-(`python src/utils/generate_datasets.py d1|d2|d3`); results in `results/eval_runs.jsonl`.
+Repeat for `d3`, `d5` and `qwen3:8b`, then open `03_evaluation`. Datasets live in `eval/`
+(`python src/utils/generate_datasets.py d1|d2|d3|d5`); results in `results/eval_runs.jsonl` and, for
+`bench`, `results/inference.jsonl`.
+D5 holds the hard cases (disguised exposure, the network path, old majors), each next to a decoy twin.
+To audit it on the emulator: restart it, then
+`terraform apply -var-file=../../eval/d5_hard/hard.tfvars.json` and add `--source emulator`.
+
+D6 looks inside the engine: checks PG-01..PG-06 (Angelakos, ch. 8: `psql -W`, `listen_addresses`, `trust` in
+`pg_hba.conf`, superuser-owned objects, `SECURITY DEFINER`, `search_path`) on 30 real PostgreSQL 17 servers, whose
+answer is observed by attacking them. It asks the model alone to judge the same facts as the rules (evaluation only;
+the agent does not run these checks yet):
+
+```sh
+python src/utils/build_d6.py              # rebuilds eval/d6_internals/cases.json: Docker, one server at a time, ~4 min
+python -m dbaudit detect --fake --runs 1 --out results/detect_fake.jsonl   # pipeline check
+python -m dbaudit detect --model gpt-oss:20b --runs 5 --temperature 0.7   # also --reasoning medium; qwen3:8b --reasoning false|low
+```
+
+Records go to `results/detect_runs.d6.jsonl`, which `05_detector` reads (`DBAUDIT_DETECT_RESULTS` for another file).
 </details>
 
 ## Layout
 
 ```
 src/dbaudit/   domain · adapters · services · agent · evaluation
-src/terraform/ the 10-instance lab
-eval/          datasets D1–D4
+src/terraform/ the 10-instance lab, D5's network (internet gateway, public and ACL-blocked subnets)
+src/utils/     dataset builders (D1–D5; D6 on Docker), model smoke test, instance table
+eval/          datasets D1–D6 (D5: hard cases; D6: real PostgreSQL servers)
 notebooks/     experiments and figures
+paper/         paper_v2 (with D6) and the first version: LaTeX, PDF and figures, in Spanish
+results/       run records (gitignored)
 tests/         pytest suite
 ```
 
@@ -232,12 +290,21 @@ tests/         pytest suite
 - [OSV.dev API](https://google.github.io/osv.dev/api/) · [OSV schema](https://ossf.github.io/osv-schema/) · [Bitnami vulndb](https://github.com/bitnami/vulndb)
 - [PostgreSQL security information](https://www.postgresql.org/support/security/)
 
+**Inside PostgreSQL (D6)**
+- J. Angelakos, *PostgreSQL Mistakes and How to Avoid Them*, Manning, 2025, ch. 8
+- [pg_hba.conf](https://www.postgresql.org/docs/17/auth-pg-hba-conf.html) · [Writing SECURITY DEFINER functions safely](https://www.postgresql.org/docs/17/sql-createfunction.html) · [Schema usage patterns](https://www.postgresql.org/docs/17/ddl-schemas.html)
+
 **AWS, RDS and Terraform**
 - [Security Hub controls for RDS](https://docs.aws.amazon.com/securityhub/latest/userguide/rds-controls.html) · [SSL/TLS with RDS for PostgreSQL](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html)
 - [Terraform `aws_db_instance`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/db_instance)
+- [Prowler](https://github.com/prowler-cloud/prowler) — its `rds_instance_no_public_access` (public address, group and subnet, no NACL) is one of the baselines on D5
 
 **LLM security**
 - [OWASP LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) — the attack dataset D3 tests
+
+**LLMs as detectors (D6)**
+- X. Lian et al., *Large Language Models as Configuration Validators*, ICSE 2025 — [arXiv](https://arxiv.org/abs/2310.09690)
+- S. Ullah et al., *LLMs Cannot Reliably Identify and Reason About Security Vulnerabilities (Yet?)*, IEEE S&P 2024 — [arXiv](https://arxiv.org/abs/2312.12575)
 
 ## Notes
 
